@@ -72,27 +72,36 @@ export interface CommonAccountConfig {
 export interface BrokerageAccountConfig extends CommonAccountConfig {
   type: 'brokerage';
   allocation: Partial<Record<AssetClass, number>>;
+  // Person A's fraction; B holds the rest. Only applies when A and B have
+  // different US tax statuses: otherwise 0.5 with two people, 1 with one.
+  share_A: number;
 }
 export interface RetirementAccountConfig extends CommonAccountConfig {
   type: 'pre_tax' | 'after_tax';
   allocation: Partial<Record<AssetClass, number>>;
+  owner: PersonId; // Retirement accounts always have exactly one owner.
   rule_of_55?: boolean; // pre_tax only; omitted = false; after_tax rejects this key.
   allow_early_trad?: boolean; // pre_tax only; omitted = false; after_tax rejects this key.
 }
-// The scenario always holds these three accounts in this fixed order, which is
-// also the withdrawal order. Ownership is derived from the household: even
-// A/B split with two people, full A with one.
-export const FIXED_ACCOUNT_ORDER = [
-  'brokerage',
-  'after_tax',
-  'pre_tax',
-] as const;
-export type FixedAccountName = (typeof FIXED_ACCOUNT_ORDER)[number];
+export type AccountType = 'brokerage' | 'after_tax' | 'pre_tax';
+// The fixed accounts in withdrawal order: liquid assets, then each person's
+// after-tax, then each person's pre-tax savings. Accounts of one type are
+// drawn together in proportion to their accessible balances.
+export function fixedAccountSlots(
+  twoPeople: boolean,
+): { type: AccountType; owner?: PersonId }[] {
+  const owners: PersonId[] = twoPeople ? ['A', 'B'] : ['A'];
+  return [
+    { type: 'brokerage' },
+    ...owners.map((owner) => ({ type: 'after_tax' as const, owner })),
+    ...owners.map((owner) => ({ type: 'pre_tax' as const, owner })),
+  ];
+}
 export type AccountConfig = BrokerageAccountConfig | RetirementAccountConfig;
 export interface PropertyConfig {
   id: string; // US real property only; all owners use citizen treatment (no FIRPTA).
   label?: string; // Editor-only reminder, such as the address; never affects the simulation.
-  share_A: number;
+  share_A: number; // 1 = Person A, 0 = Person B, 0.5 = shared evenly.
   value: number;
   cost_basis: number;
   land_share: number;

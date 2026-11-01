@@ -11,6 +11,7 @@ import {
   createExampleDraft,
   createHouseholdDraft,
   createEmptyDraft,
+  withHouseholdSize,
 } from '../src/config/constructors';
 import { hashObject } from '../src/model/canonical';
 import tables from '../src/reference/tax-tables.json';
@@ -423,8 +424,7 @@ it('M02 derives hidden household facts from citizenship and household size', () 
   expect(n.value.properties![0].share_A).toBe(0.5);
   expect(validateScenario(joint, references).ok).toBe(true);
 
-  const solo = createExampleDraft();
-  delete solo.people!.B;
+  const solo = withHouseholdSize(createExampleDraft(), false);
   delete solo.people!.A!.us_income_tax_status;
   delete solo.properties![0].share_A;
   const s = normalizeScenario(solo);

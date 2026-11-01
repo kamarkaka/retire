@@ -144,7 +144,10 @@ test('M09: one/four workers, out-of-order chunks, 1000-path prefix and exact rep
 test('M09 M11: responsive draft edits and cancel during summarization discard a delayed old result', async ({
   page,
 }, info) => {
-  await observeWorkers(page, { summaryDelay: 500 });
+  // Hold each summary long enough that the cancel below always lands first:
+  // Playwright can notice "Calculating percentiles" up to a polling interval
+  // (about a second) late, depending on how long the run took.
+  await observeWorkers(page, { summaryDelay: 3000 });
   await page.goto('/');
   await page.getByRole('button', { name: 'Load sample config' }).click();
   await page.getByLabel('simulation.n_paths', { exact: true }).fill('2000');
@@ -163,6 +166,11 @@ test('M09 M11: responsive draft edits and cancel during summarization discard a 
     'Calculating percentiles',
     { timeout: 60000 },
   );
+  // Cancel once the summary exists but is still held back, so it arrives
+  // after the cancel as a stale old result.
+  await expect
+    .poll(() => page.evaluate(() => window.__workerEvidence.summaries.length))
+    .toBeGreaterThan(0);
   start = Date.now();
   await page.getByRole('button', { name: 'Cancel run', exact: true }).click();
   await expect(page.getByTestId('run-status')).toContainText('Run canceled');

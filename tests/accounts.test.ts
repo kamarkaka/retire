@@ -1,6 +1,15 @@
 import { describe, it, expect } from 'vitest';
-import { validateScenario } from '../src/config/config';
-import { createControlDraft } from '../src/config/constructors';
+import {
+  validateScenario,
+  normalizeScenario,
+  makeRunRequest,
+} from '../src/config/config';
+import {
+  createControlDraft,
+  createExampleDraft,
+  withHouseholdSize,
+} from '../src/config/constructors';
+import { replayPathLedger } from '../src/model/engine';
 import {
   initialAccount,
   withdrawAccount,
@@ -27,35 +36,82 @@ function ledgers() {
   return { A: emptyIncome(), B: emptyIncome() };
 }
 
-describe('fixed three accounts with derived ownership', () => {
-  it('derives even ownership for two people and full A for one', () => {
-    const config = {
+describe('fixed accounts with user-set ownership', () => {
+  it('takes the liquid share and retirement owners from the config', () => {
+    const liquid = {
       name: 'brokerage',
       type: 'brokerage',
       balance: 100000,
       allocation: { us_stocks: 1 },
+      share_A: 0.7,
     } as BrokerageAccountConfig;
-    expect(initialAccount(config, true).shares).toEqual({ A: 0.5, B: 0.5 });
-    expect(initialAccount(config, false).shares).toEqual({ A: 1, B: 0 });
+    expect(initialAccount(liquid, true).shares).toEqual({ A: 0.7, B: 1 - 0.7 });
+    expect(initialAccount(liquid, false).shares).toEqual({ A: 1, B: 0 });
+    const preB = {
+      name: 'pre_tax',
+      type: 'pre_tax',
+      owner: 'B',
+      balance: 100000,
+      allocation: { usd_cash: 1 },
+    } as RetirementAccountConfig;
+    expect(initialAccount(preB, true).shares).toEqual({ A: 0, B: 1 });
+    expect(initialAccount({ ...preB, owner: 'A' }, true).shares).toEqual({
+      A: 1,
+      B: 0,
+    });
   });
-  it('rejects retired cash account types and ownership keys', () => {
+  it('rejects retired keys and misplaced ownership keys', () => {
     const refs = arithmeticReferences(0.03, 0);
     for (const type of ['cash_cny', 'cash_usd']) {
       const d = createControlDraft();
       Object.assign(d.accounts![0], { type });
       expect(validateScenario(d, refs).ok).toBe(false);
     }
-    for (const key of ['owner', 'share_A', 'interest_rate']) {
-      const d = createControlDraft();
-      (d.accounts![0] as Record<string, unknown>)[key] = 0;
+    const retired = createControlDraft();
+    (retired.accounts![0] as Record<string, unknown>).interest_rate = 0;
+    const vRetired = validateScenario(retired, refs);
+    if (vRetired.ok) throw new Error('interest_rate should fail');
+    expect(
+      vRetired.issues.some(
+        (i) =>
+          i.code === 'unknown_key' && i.path === 'accounts.0.interest_rate',
+      ),
+    ).toBe(true);
+    // Owners belong to retirement accounts; the share to liquid assets.
+    for (const [index, key, value] of [
+      [0, 'owner', 'A'],
+      [1, 'share_A', 0.5],
+    ] as const) {
+      const d = createExampleDraft();
+      (d.accounts![index] as Record<string, unknown>)[key] = value;
       const v = validateScenario(d, refs);
-      if (v.ok) throw new Error(`${key} should fail`);
-      expect(
-        v.issues.some(
-          (i) => i.code === 'unknown_key' && i.path === `accounts.0.${key}`,
-        ),
-      ).toBe(true);
+      if (v.ok) throw new Error(`${key} on account ${index} should fail`);
+      expect(v.issues.some((i) => i.path === `accounts[${index}].${key}`)).toBe(
+        true,
+      );
     }
+    const share = createExampleDraft();
+    (share.accounts![0] as Record<string, unknown>).share_A = 1.2;
+    const vShare = validateScenario(share, refs);
+    if (vShare.ok) throw new Error('share above 1 should fail');
+    expect(vShare.issues.some((i) => i.path === 'accounts[0].share_A')).toBe(
+      true,
+    );
+  });
+  it('applies the liquid share only when A and B have different tax statuses', () => {
+    const share = (d: ReturnType<typeof createExampleDraft>) => {
+      const n = normalizeScenario(d);
+      if (!n.ok) throw new Error(JSON.stringify(n.issues));
+      return (n.value.accounts![0] as { share_A?: number }).share_A;
+    };
+    const mixed = createExampleDraft();
+    (mixed.accounts![0] as Record<string, unknown>).share_A = 0.8;
+    expect(share(mixed)).toBe(0.8);
+    const citizens = structuredClone(mixed);
+    citizens.people!.B!.us_citizen = true;
+    delete citizens.people!.B!.us_income_tax_status;
+    expect(share(citizens)).toBe(0.5);
+    expect(share(withHouseholdSize(mixed, false))).toBe(1);
   });
   it('fixes brokerage income treatment by asset class', () => {
     const s = control();
@@ -204,9 +260,20 @@ describe('fixed three accounts with derived ownership', () => {
     expect('interest_cny_usd' in emptyIncome()).toBe(false);
     expect('ordinary_distributions' in emptyIncome()).toBe(false);
   });
-  it('enforces the fixed three accounts in order', () => {
+  it('enforces the fixed accounts in order for each household size', () => {
     const refs = arithmeticReferences(0.03, 0);
     expect(validateScenario(createControlDraft(), refs).ok).toBe(true);
+    const solo = withHouseholdSize(createControlDraft(), false);
+    expect(solo.accounts!.map((a) => a.type)).toEqual([
+      'brokerage',
+      'after_tax',
+      'pre_tax',
+    ]);
+    expect(validateScenario(solo, refs).ok).toBe(true);
+    const swapped = createControlDraft();
+    Object.assign(swapped.accounts![1], { owner: 'B' });
+    Object.assign(swapped.accounts![2], { owner: 'A' });
+    expect(validateScenario(swapped, refs).ok).toBe(false);
     const short = createControlDraft();
     short.accounts = short.accounts!.slice(0, 2);
     const vShort = validateScenario(short, refs);
@@ -226,11 +293,11 @@ describe('fixed three accounts with derived ownership', () => {
   it('grants pre-tax early access and rejects the flag elsewhere', () => {
     const refs = arithmeticReferences(0.03, 0);
     const d = createControlDraft();
-    Object.assign(d.accounts![2], { allow_early_trad: true });
+    Object.assign(d.accounts![3], { allow_early_trad: true });
     const v = validateScenario(d, refs);
     if (!v.ok) throw new Error(JSON.stringify(v.issues));
     const s = v.value.scenario,
-      trad = s.accounts[2] as RetirementAccountConfig,
+      trad = s.accounts[3] as RetirementAccountConfig,
       state = initialAccount(trad, true);
     expect(access(trad, state, s, 2026)).toBe(true);
     expect(access({ ...trad, allow_early_trad: false }, state, s, 2026)).toBe(
@@ -246,5 +313,88 @@ describe('fixed three accounts with derived ownership', () => {
     const roth = createControlDraft();
     Object.assign(roth.accounts![1], { rule_of_55: true });
     expect(validateScenario(roth, refs).ok).toBe(false);
+  });
+  it('opens each retirement account at its own owner’s access age', () => {
+    const refs = arithmeticReferences(0.03, 0);
+    const firstYear = (ageB: number) => {
+      const d = createControlDraft(),
+        start = d.simulation!.start_year!;
+      d.people!.A!.birth_year = start - 60;
+      d.people!.B!.birth_year = start - ageB;
+      d.simulation!.max_age = 62;
+      d.budget = { annual: 10000, included_health: 0 };
+      d.accounts = d.accounts!.map((a) => ({
+        ...a,
+        balance: a.type === 'pre_tax' ? 100000 : 0,
+      }));
+      const v = validateScenario(d, refs);
+      if (!v.ok) throw new Error(JSON.stringify(v.issues));
+      return replayPathLedger(makeRunRequest(v.value.scenario, refs), refs, 0)
+        .years[0].income;
+    };
+    // B is 50, so only A's pre-tax account pays, and B owes no penalty.
+    const young = firstYear(50);
+    expect(young.A.trad_own).toBeGreaterThan(0);
+    expect(young.B.trad_own).toBe(0);
+    expect(young.B.early_trad).toBe(0);
+    // Once both accounts are open, equal balances pay equal parts.
+    const both = firstYear(61);
+    expect(both.A.trad_own).toBeGreaterThan(0);
+    expect(both.B.trad_own).toBe(both.A.trad_own);
+  });
+  it('attributes liquid-asset income by Person A’s share', () => {
+    const refs = arithmeticReferences(0.03, 0),
+      d = createExampleDraft();
+    d.simulation!.max_age =
+      d.simulation!.start_year! - d.people!.B!.birth_year!;
+    const income = (shareA: number) => {
+      (d.accounts![0] as Record<string, unknown>).share_A = shareA;
+      const v = validateScenario(d, refs);
+      if (!v.ok) throw new Error(JSON.stringify(v.issues));
+      return replayPathLedger(makeRunRequest(v.value.scenario, refs), refs, 0)
+        .years[0].income;
+    };
+    const allA = income(1),
+      allB = income(0);
+    expect(allA.A.dividends).toBeGreaterThan(0);
+    expect(allA.B.dividends).toBe(0);
+    expect(allB.A.dividends).toBe(0);
+    expect(allB.B.dividends).toBeCloseTo(allA.A.dividends, 6);
+  });
+  it('splits an older two-person file’s shared retirement accounts evenly', () => {
+    const current = createExampleDraft(),
+      byType = (type: string) =>
+        current.accounts!.filter((a) => a.type === type),
+      merged = (type: string) => {
+        const [a, b] = byType(type) as Record<string, unknown>[];
+        const { owner: _owner, ...rest } = a;
+        return {
+          ...rest,
+          balance: (a.balance as number) + (b.balance as number),
+        };
+      };
+    const old = structuredClone(current);
+    old.accounts = [
+      current.accounts![0],
+      merged('after_tax'),
+      merged('pre_tax'),
+    ] as typeof old.accounts;
+    const n = normalizeScenario(old);
+    if (!n.ok) throw new Error(JSON.stringify(n.issues));
+    expect(n.value.accounts).toEqual(current.accounts);
+  });
+  it('reshapes accounts and properties when Person B comes or goes', () => {
+    const two = createExampleDraft(),
+      one = withHouseholdSize(two, false);
+    expect(one.people!.B).toBeUndefined();
+    expect(one.accounts).toEqual(
+      two.accounts!.filter((a) => (a as { owner?: string }).owner !== 'B'),
+    );
+    expect(one.properties!.every((p) => p.share_A === 1)).toBe(true);
+    const back = withHouseholdSize(one, true);
+    expect(back.people!.B).toEqual({});
+    const preB = back.accounts![4] as Record<string, unknown>;
+    expect(preB).toMatchObject({ type: 'pre_tax', owner: 'B', balance: 0 });
+    expect(preB.allocation).toEqual(back.accounts![3]!.allocation);
   });
 });

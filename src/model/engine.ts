@@ -125,11 +125,20 @@ function runPath(
     unpaidCny = 0,
     terminal: TerminalMemo | undefined,
     stop: ReplayResult['stop'] | undefined;
-  // Surplus cash always lands in Non-retirement liquid assets, index 0.
-  const surplusIndex = 0,
-    byName = new Map(s.accounts.map((a, i) => [a.name, i]));
+  // Surplus cash and sale proceeds always land in Non-retirement liquid
+  // assets, index 0.
+  const surplusIndex = 0;
+  // Accounts of one type (both people's pre-tax savings, say) are drawn
+  // together, in proportion to their accessible balances.
+  const typeGroups: number[][] = [],
+    open = new Uint8Array(s.accounts.length);
+  s.accounts.forEach((a, i) => {
+    const group = typeGroups.at(-1);
+    if (group && s.accounts[group[0]].type === a.type) group.push(i);
+    else typeGroups.push([i]);
+  });
   const valueWealth = (fx: number) => {
-    // All three fixed accounts are USD denominated.
+    // All fixed accounts are USD denominated.
     const usd = accounts.reduce((n, a) => n + accountBalance(a), 0);
     const equity = properties
       .filter((p) => p.held)
@@ -272,7 +281,7 @@ function runPath(
         income[id].passive_released += state.owners[id].suspended_loss;
         state.owners[id].suspended_loss = 0;
       }
-      if (quote.cash > 0) depositUsd(quote.cash, byName.get('brokerage')!);
+      if (quote.cash > 0) depositUsd(quote.cash);
       forced ||= isForced;
       return true;
     }
@@ -291,21 +300,36 @@ function runPath(
       const cashUsed = useUsd(cashUsd);
       cashUsd = cleanResidual(cashUsd - cashUsed);
       const drawAccounts = () => {
-        for (let i = 0; i < accounts.length; i++) {
+        for (const group of typeGroups) {
           if (needUsd <= NUMERICAL_ZERO && needCny <= NUMERICAL_ZERO) break;
-          const a = accounts[i],
-            config = s.accounts[i];
-          if (!access(config, a, s, year)) continue;
-          const amount = withdrawAccount(
-            config,
-            a,
-            needUsd + needCny / usdForCny,
-            s,
-            year,
-            income,
-          );
-          withdrawUsd += amount;
-          useUsd(amount);
+          let total = 0,
+            last = -1;
+          for (const k of group) {
+            open[k] = Number(access(s.accounts[k], accounts[k], s, year));
+            if (open[k]) {
+              total += accountBalance(accounts[k]);
+              last = k;
+            }
+          }
+          const take = Math.min(needUsd + needCny / usdForCny, total);
+          if (!(take > 0)) continue;
+          let left = take;
+          for (const k of group) {
+            if (!open[k]) continue;
+            // The last open account takes the remainder so the group sums
+            // exactly; drawing one account leaves the others' balances alone.
+            const amount = withdrawAccount(
+              s.accounts[k],
+              accounts[k],
+              k === last ? left : take * (accountBalance(accounts[k]) / total),
+              s,
+              year,
+              income,
+            );
+            left -= amount;
+            withdrawUsd += amount;
+            useUsd(amount);
+          }
         }
       };
       drawAccounts();
@@ -363,7 +387,7 @@ function runPath(
       }
     for (let i = 0; i < accounts.length; i++)
       if (s.accounts[i].type === 'pre_tax') {
-        // Jointly owned: each owner's share follows that owner's RMD schedule.
+        // Each pre-tax account follows its owner's RMD schedule.
         const balance = accounts[i].prior_year_end_balance,
           amount = (['A', 'B'] as const).reduce((n, id) => {
             const person = s.people[id];

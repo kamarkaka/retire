@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { DraftScenario } from '../model/types';
+import { liquidShareApplies } from '../config/config';
+import { withHouseholdSize } from '../config/constructors';
 import NumberInput from './NumberInput';
 import { useI18n } from '../i18n/context';
 import { enumLabel } from '../i18n/core';
@@ -85,7 +87,12 @@ export default function Tutorial({
     account: Record<string, unknown>,
   ) => {
     const accounts = [...(base.accounts ?? [])];
-    const i = accounts.findIndex((a) => a.name === account.name);
+    const i = accounts.findIndex(
+      (a) =>
+        a.name === account.name &&
+        (a.type === 'brokerage' ||
+          ((a as { owner?: string }).owner ?? 'A') === account.owner),
+    );
     if (i >= 0) accounts[i] = { ...accounts[i], ...account };
     else accounts.push(account as never);
     return {
@@ -97,14 +104,8 @@ export default function Tutorial({
       },
     };
   };
-  const setSize = (n: number) => {
-    // Ownership is derived from the household size; nothing per-account to fix.
-    onChange(
-      n === 1
-        ? assign(draft, ['people', 'B'], undefined)
-        : assign(draft, ['people', 'B'], draft.people?.B ?? {}),
-    );
-  };
+  // Person B brings or takes away B's retirement accounts.
+  const setSize = (n: number) => onChange(withHouseholdSize(draft, n === 2));
   const setCitizen = (id: 'A' | 'B', citizen: boolean) =>
     // Tax status is derived from citizenship during normalization.
     onChange(assign(draft, ['people', id, 'us_citizen'], citizen));
@@ -119,12 +120,14 @@ export default function Tutorial({
     );
   const setRetirement = (
     kind: 'pre_tax' | 'after_tax',
+    owner: 'A' | 'B',
     amount: number | undefined,
   ) =>
     onChange(
       upsertAccount(draft, {
         name: kind,
         type: kind,
+        owner,
         balance: amount,
         allocation: { ...MIX },
         ...(kind === 'pre_tax' ? { rule_of_55: false } : {}),
@@ -161,11 +164,22 @@ export default function Tutorial({
     careOn = draft.medical?.late_life_care?.enabled === true,
     careAge = draft.medical?.late_life_care?.start_age,
     careMonthly = draft.medical?.late_life_care?.monthly;
-  const balanceOf = (name: string) =>
-    draft.accounts?.find((a) => a.name === name)?.balance;
+  const owners = size === 1 ? (['A'] as const) : (['A', 'B'] as const);
+  const accountOf = (name: string, owner?: 'A' | 'B') =>
+    draft.accounts?.find(
+      (a) =>
+        a.name === name &&
+        (owner === undefined ||
+          ((a as { owner?: string }).owner ?? 'A') === owner),
+    );
+  const balanceOf = (name: string, owner?: 'A' | 'B') =>
+    accountOf(name, owner)?.balance;
   const balance = balanceOf('brokerage'),
-    preTax = balanceOf('pre_tax'),
-    afterTax = balanceOf('after_tax');
+    split = liquidShareApplies(draft),
+    shareA = (accountOf('brokerage') as { share_A?: number } | undefined)
+      ?.share_A,
+    total = (name: string) =>
+      owners.reduce((n, id) => n + (balanceOf(name, id) ?? 0), 0);
   const amountOk = (v: number | undefined) =>
     typeof v === 'number' && Number.isFinite(v) && v >= 0;
   const maxAge = draft.simulation?.max_age;
@@ -183,8 +197,13 @@ export default function Tutorial({
           (careAge ?? 0) >= 0 &&
           (careAge ?? 0) <= 200 &&
           amountOk(careMonthly))),
-    amountOk(balance),
-    amountOk(preTax) && amountOk(afterTax),
+    amountOk(balance) &&
+      (!split || shareA === undefined || (shareA >= 0 && shareA <= 1)),
+    owners.every(
+      (id) =>
+        amountOk(balanceOf('pre_tax', id)) &&
+        amountOk(balanceOf('after_tax', id)),
+    ),
     Number.isInteger(draft.simulation?.start_year) &&
       Number.isInteger(maxAge) &&
       (maxAge ?? 0) >= 18 &&
@@ -230,6 +249,45 @@ export default function Tutorial({
       </div>
     </fieldset>
   );
+  const personLabel = (id: 'A' | 'B') =>
+    t(id === 'A' ? 'tutorial.personA' : 'tutorial.personB');
+  // Each person's pre-tax and after-tax savings; one person keeps the plain
+  // labels.
+  const retirementFields = (id: 'A' | 'B') =>
+    (['pre_tax', 'after_tax'] as const).map((kind) => {
+      const pre = kind === 'pre_tax';
+      return (
+        <div className="field-group" key={kind}>
+          <label className="field-row">
+            {t(pre ? 'tutorial.preTax' : 'tutorial.afterTax')}
+            <span className="currency-field">
+              <span className="currency-symbol" aria-hidden="true">
+                $
+              </span>
+              <NumberInput
+                aria-label={
+                  size === 1
+                    ? t(pre ? 'tutorial.preTaxAria' : 'tutorial.afterTaxAria')
+                    : t(
+                        pre
+                          ? 'tutorial.preTaxAriaPerson'
+                          : 'tutorial.afterTaxAriaPerson',
+                        { person: personLabel(id) },
+                      )
+                }
+                autoFocus={pre && id === 'A'}
+                inputMode="numeric"
+                value={balanceOf(kind, id)}
+                onChange={(v) => setRetirement(kind, id, v)}
+              />
+            </span>
+          </label>
+          <p className="field-note">
+            {t(pre ? 'tutorial.preTaxNote' : 'tutorial.afterTaxNote')}
+          </p>
+        </div>
+      );
+    });
   return (
     <div className="modal-overlay">
       <section
@@ -479,47 +537,43 @@ export default function Tutorial({
                     />
                   </span>
                 </label>
+                {split && (
+                  <div className="field-group">
+                    <label className="field-row">
+                      {t('tutorial.shareA')}
+                      <NumberInput
+                        aria-label={t('tutorial.shareA')}
+                        inputMode="decimal"
+                        step="any"
+                        value={shareA ?? 0.5}
+                        onChange={(v) =>
+                          onChange(
+                            upsertAccount(draft, {
+                              name: 'brokerage',
+                              type: 'brokerage',
+                              share_A: v,
+                            }),
+                          )
+                        }
+                      />
+                    </label>
+                    <p className="field-note">{t('tutorial.shareNote')}</p>
+                  </div>
+                )}
                 <p className="muted">{t('tutorial.savingsNote')}</p>
               </>
             )}
             {step === 4 && (
               <>
                 <p>{t('tutorial.q4')}</p>
-                <div className="field-group">
-                  <label className="field-row">
-                    {t('tutorial.preTax')}
-                    <span className="currency-field">
-                      <span className="currency-symbol" aria-hidden="true">
-                        $
-                      </span>
-                      <NumberInput
-                        aria-label={t('tutorial.preTaxAria')}
-                        autoFocus
-                        inputMode="numeric"
-                        value={preTax}
-                        onChange={(v) => setRetirement('pre_tax', v)}
-                      />
-                    </span>
-                  </label>
-                  <p className="field-note">{t('tutorial.preTaxNote')}</p>
-                </div>
-                <div className="field-group">
-                  <label className="field-row">
-                    {t('tutorial.afterTax')}
-                    <span className="currency-field">
-                      <span className="currency-symbol" aria-hidden="true">
-                        $
-                      </span>
-                      <NumberInput
-                        aria-label={t('tutorial.afterTaxAria')}
-                        inputMode="numeric"
-                        value={afterTax}
-                        onChange={(v) => setRetirement('after_tax', v)}
-                      />
-                    </span>
-                  </label>
-                  <p className="field-note">{t('tutorial.afterTaxNote')}</p>
-                </div>
+                {size === 1
+                  ? retirementFields('A')
+                  : owners.map((id) => (
+                      <fieldset className="wizard-person" key={id}>
+                        <legend>{personLabel(id)}</legend>
+                        {retirementFields(id)}
+                      </fieldset>
+                    ))}
                 <p className="muted">{t('tutorial.retirementNote')}</p>
               </>
             )}
@@ -606,8 +660,8 @@ export default function Tutorial({
                 <li>
                   {t('tutorial.reviewSavings', {
                     balance: (balance ?? 0).toLocaleString(intlLocale),
-                    pre: (preTax ?? 0).toLocaleString(intlLocale),
-                    after: (afterTax ?? 0).toLocaleString(intlLocale),
+                    pre: total('pre_tax').toLocaleString(intlLocale),
+                    after: total('after_tax').toLocaleString(intlLocale),
                   })}
                 </li>
                 <li>

@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react';
 import { fieldTree, type SchemaNode } from '../config/schema';
-import { fixedAccounts } from '../config/constructors';
+import { fixedAccounts, withHouseholdSize } from '../config/constructors';
+import { liquidShareApplies } from '../config/config';
 import type { DraftScenario } from '../model/types';
-import { FIXED_ACCOUNT_ORDER } from '../model/types';
+import { fixedAccountSlots } from '../model/types';
 import RandomSeedButton from './RandomSeedButton';
 import NumberInput from './NumberInput';
 import ConfigField, { GuideModeContext } from './ConfigField';
@@ -46,7 +47,13 @@ const fieldLabel = (
               ? t('field.allowEarly')
               : path.endsWith('.cola')
                 ? t('field.colaLabel')
-                : pretty(path.split('.').pop()!);
+                : path.endsWith('.share_A')
+                  ? t(
+                      path.startsWith('properties')
+                        ? 'properties.owner'
+                        : 'accounts.shareA',
+                    )
+                  : pretty(path.split('.').pop()!);
 type Key = string | number;
 function read(root: unknown, keys: Key[]): unknown {
   return keys.reduce<unknown>(
@@ -117,10 +124,10 @@ function itemTemplate(keys: Key[], draft: DraftScenario): unknown {
       amount: 0,
       currency: draft.people?.domicile === 'US' ? 'USD' : 'CNY',
     };
+  // An omitted owner means shared with two people and Person A with one.
   if (kind === 'properties')
     return {
       id: `property-${crypto.randomUUID()}`,
-      share_A: 0.5,
       strategy: 'hold',
     };
   return {};
@@ -245,7 +252,16 @@ export function Editor({
     terminal = String(keys.at(-1) ?? ''),
     label = labelFor(lang, terminal, pretty(terminal));
   const update = (v: unknown) => {
-    onChange(assign(draft, keys, v));
+    let next = assign(draft, keys, v);
+    // Tax status follows citizenship: drop a status stored by an upload so a
+    // changed citizenship box re-derives it instead of contradicting it.
+    if (keys[0] === 'people' && terminal === 'us_citizen')
+      next = assign(
+        next,
+        [...keys.slice(0, -1), 'us_income_tax_status'],
+        undefined,
+      );
+    onChange(next);
   };
   if (node.item) {
     const items = Array.isArray(value) ? value : [];
@@ -464,11 +480,14 @@ export function Editor({
         'rent_real_growth',
         'selling_cost',
       ];
-      // share_A is derived from household size (1 solo, 0.5 joint), the id
-      // is an internal identifier, and the label lives in the list header;
-      // none of the three is shown as a field.
+      // The id is an internal identifier and the label lives in the list
+      // header. A one-person household owns every property, so the owner
+      // choice only shows with two people.
       const shown = children.filter(
-          ([k]) => k !== 'share_A' && k !== 'id' && k !== 'label',
+          ([k]) =>
+            k !== 'id' &&
+            k !== 'label' &&
+            (k !== 'share_A' || draft.people?.B !== undefined),
         ),
         core = shown.filter(([k]) => !advanced.includes(k)),
         extra = shown.filter(([k]) => advanced.includes(k));
@@ -562,7 +581,8 @@ export function Editor({
         path === 'medical.late_life_care.enabled' ||
         path.endsWith('.rule_of_55') ||
         path.endsWith('.allow_early_trad') ||
-        path.endsWith('.cola')
+        path.endsWith('.cola') ||
+        path.endsWith('.share_A')
           ? fieldLabel(draft, path, t)
           : label
       }
@@ -585,6 +605,26 @@ export function Editor({
             checked={effective === true}
             onChange={(e) => update(e.target.checked)}
           />
+        ) : keys[0] === 'properties' && terminal === 'share_A' ? (
+          // Property ownership is one of three choices, stored as A's share.
+          <select
+            {...attributes}
+            aria-label={path}
+            value={String(effective ?? '')}
+            onChange={(e) => update(Number(e.target.value))}
+          >
+            {(
+              [
+                [1, 'properties.ownerA'],
+                [0, 'properties.ownerB'],
+                [0.5, 'properties.ownerBoth'],
+              ] as const
+            ).map(([v, key]) => (
+              <option key={v} value={String(v)}>
+                {t(key)}
+              </option>
+            ))}
+          </select>
         ) : type.startsWith('enum ') ? (
           <select
             {...attributes}
@@ -696,7 +736,7 @@ export function PersonCountControl({
         <button
           type="button"
           className="secondary"
-          onClick={() => onChange(assign(draft, ['people', 'B'], {}))}
+          onClick={() => onChange(withHouseholdSize(draft, true))}
         >
           <span aria-hidden="true">+</span> {t('adv.addPerson')}
         </button>
@@ -707,11 +747,7 @@ export function PersonCountControl({
       <button
         type="button"
         className="secondary danger"
-        onClick={() => {
-          const next = structuredClone(draft);
-          if (next.people) delete (next.people as Record<string, unknown>).B;
-          onChange(next);
-        }}
+        onClick={() => onChange(withHouseholdSize(draft, false))}
       >
         {t('adv.removePerson')}
       </button>
@@ -1016,11 +1052,17 @@ export function FixedAccountsEditor({
   onChange: (d: DraftScenario) => void;
 }) {
   const { t } = useI18n();
-  const accounts = draft.accounts ?? [];
+  const accounts = draft.accounts ?? [],
+    twoPeople = draft.people?.B !== undefined,
+    slots = fixedAccountSlots(twoPeople);
   const ok =
-    accounts.length === FIXED_ACCOUNT_ORDER.length &&
-    FIXED_ACCOUNT_ORDER.every(
-      (name, i) => accounts[i]?.name === name && accounts[i]?.type === name,
+    accounts.length === slots.length &&
+    slots.every(
+      ({ type, owner }, i) =>
+        accounts[i]?.name === type &&
+        accounts[i]?.type === type &&
+        (owner === undefined ||
+          ((accounts[i] as { owner?: string }).owner ?? 'A') === owner),
     );
   if (!ok)
     return (
@@ -1029,30 +1071,39 @@ export function FixedAccountsEditor({
         <button
           type="button"
           className="secondary"
-          onClick={() => onChange({ ...draft, accounts: fixedAccounts() })}
+          onClick={() =>
+            onChange({ ...draft, accounts: fixedAccounts(twoPeople) })
+          }
         >
           {t('accounts.repair')}
         </button>
       </div>
     );
-  const twoPeople = draft.people?.B !== undefined,
-    item = fieldTree.children.accounts.item!;
+  const item = fieldTree.children.accounts.item!,
+    split = liquidShareApplies(draft);
   return (
     <div className="config-groups">
-      {FIXED_ACCOUNT_ORDER.map((name, i) => {
+      {slots.map(({ type, owner }, i) => {
         const allocation = (draft.accounts?.[i]?.allocation ?? {}) as Partial<
           Record<(typeof ALLOC_KEYS)[number], number>
         >;
+        const id = `account-group-${type}${owner && twoPeople ? `-${owner}` : ''}`;
         return (
-          <section
-            className="config-group"
-            key={name}
-            aria-labelledby={`account-group-${name}`}
-          >
-            <h3 id={`account-group-${name}`}>{t(ACCOUNT_TITLES[name])}</h3>
+          <section className="config-group" key={id} aria-labelledby={id}>
+            <h3 id={id}>
+              {t(ACCOUNT_TITLES[type])}
+              {owner && twoPeople && (
+                <>
+                  {' · '}
+                  {t(owner === 'A' ? 'tutorial.personA' : 'tutorial.personB')}
+                </>
+              )}
+            </h3>
             <p className="muted">
-              {t('accounts.order', { index: i + 1 })}
-              {twoPeople && (
+              {t('accounts.order', {
+                index: ['brokerage', 'after_tax', 'pre_tax'].indexOf(type) + 1,
+              })}
+              {type === 'brokerage' && twoPeople && !split && (
                 <>
                   {' · '}
                   {t('accounts.jointOwnership')}
@@ -1088,7 +1139,17 @@ export function FixedAccountsEditor({
                 ))}
               </div>
             </div>
-            {name === 'pre_tax' && (
+            {type === 'brokerage' && split && (
+              <div className="field-grid">
+                <Editor
+                  node={item.children.share_A}
+                  keys={['accounts', i, 'share_A']}
+                  draft={draft}
+                  onChange={onChange}
+                />
+              </div>
+            )}
+            {type === 'pre_tax' && (
               <div className="field-grid">
                 <Editor
                   node={item.children.rule_of_55}

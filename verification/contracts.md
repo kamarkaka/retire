@@ -1,6 +1,6 @@
 # Current model and configuration contracts
 
-Written 2026-10-18; updated 2026-10-30. The browser app is implemented; human acceptance checklists are retired. [The spec](../plan/2026-10-18-retirement-sim-design.md), [types](../src/model/types.ts), [field inventory](../src/config/fields.json) and [result layout](../src/model/layout.ts) define the current contract. The frozen M00 oracles remain in [fixtures/oracles.json](fixtures/oracles.json).
+Written 2026-10-18; updated 2026-10-31. The browser app is implemented; human acceptance checklists are retired. [The spec](../plan/2026-10-18-retirement-sim-design.md), [types](../src/model/types.ts), [field inventory](../src/config/fields.json) and [result layout](../src/model/layout.ts) define the current contract. The frozen M00 oracles remain in [fixtures/oracles.json](fixtures/oracles.json).
 
 ## 1. Ownership and boundaries
 
@@ -15,7 +15,7 @@ Local TOML / browser builder / guided setup -> DraftScenario
 
 | Module | Responsibility |
 |---|---|
-| src/config/schema.ts, config.ts | Strict known types, normalization, derived tax status/ownership, required fields, supported combinations, immutable snapshots |
+| src/config/schema.ts, config.ts | Strict known types, normalization, derived tax status, ownership rules and older-layout migration, required fields, supported combinations, immutable snapshots |
 | src/config/constructors.ts, fields.json, downloads.ts | In-code starters, shared field metadata, local exports |
 | src/components/Builder.tsx, ConfigField.tsx, NumberInput.tsx, Tutorial.tsx, AdvancedGuide.tsx | Fixed-by-asset income treatment, Easy/Power guided setup, plain-English hover/focus/tap help, wheel-safe decimal editing and synchronized external values |
 | src/model/rng.ts, canonical.ts, market.ts | Versioned latent streams, hashes, admissible joint annual markets/CPI/FX/medical indices, outlook shift |
@@ -31,7 +31,7 @@ User configurations are selected local files or memory objects. Public reference
 
 ## 2. Current input contract
 
-The 86 metadata paths in `fields.json` are internal and TOML paths, with explicit units/control/omission/default/ranges. Draft blanks remain omitted; finite/integer/type errors do not become 0. Structurally valid incomplete drafts export/re-import with missing inputs intact. All scenarios use the same required-value and supported-combination checks; source status does not create a category/checkbox gate.
+The 88 metadata paths in `fields.json` are internal and TOML paths, with explicit units/control/omission/default/ranges. Draft blanks remain omitted; finite/integer/type errors do not become 0. Structurally valid incomplete drafts export/re-import with missing inputs intact. All scenarios use the same required-value and supported-combination checks; source status does not create a category/checkbox gate.
 
 - Simulation: start_year/n_paths/seed/max_age only. Optional defaults are explicit (5,000 paths, seed 42, Max age 110); required financial facts remain missing.
 - People: Person A (required) and Person B (optional) with birth_year, US citizenship (unchecked means non-citizen) and an optional pension/annuity (annual USD, start age, US-CPI COLA on by default), plus one US/China household domicile. `us_income_tax_status` is derived from citizenship when omitted. Every non-US citizen, including a green-card holder, is an NRA for now. The retired descriptive `sex` is accepted but has no effect. No People medical base/mortality/survivor/estate fields.
@@ -40,7 +40,7 @@ The 86 metadata paths in `fields.json` are internal and TOML paths, with explici
 - Social Security is excluded: no benefits are ever paid and there are no Social Security inputs. Pensions are separate per-person income.
 - Markets group contains the sampling window (History era presets or a custom range), bootstrap, outlook_shift (−0.1…0.1, added to stock and bond returns) and stock/bond yield controls; Inflation contains China/medical price settings; FX contains exchange-rate settings. Cash account types and their rate/floor fields are removed; CNY spending converts from USD at opening FX less the spread.
 - One-time costs have a name, year, amount and CNY/USD currency, and are always additional. There is no recurring-spending list.
-- Three fixed accounts in withdraw order (brokerage, after-tax, pre-tax) carry no income declarations: stocks pay qualified dividends, bonds pay coupon interest with zero-gain sales, cash earns money-market interest. All income is US source; NRA treatment is dividends on equity and exempt interest otherwise. Ownership is derived (even split with two people, full A with one); brokerage starts with basis equal to its balance; surplus cash and sale proceeds always land in brokerage. Property strategies are hold and sell-year (sell in the first year at or after `sell_year`), with no death-triggered sale. `share_A` is derived from household size when omitted; `label` is an editor-only name.
+- Fixed accounts in withdraw order carry no income declarations: stocks pay qualified dividends, bonds pay coupon interest with zero-gain sales, cash earns money-market interest. All income is US source; NRA treatment is dividends on equity and exempt interest otherwise. The order is brokerage, after-tax, then pre-tax; with two people each person owns one after-tax and one pre-tax account (A's, then B's), and accounts of one type are drawn together in proportion to their accessible balances. Each retirement account's access, RMDs and penalties follow its sole owner. Brokerage `share_A` applies only when A and B have different US tax statuses (otherwise 0.5 with two people, 1 with one); older two-person files with shared retirement accounts are split evenly on load. Brokerage starts with basis equal to its balance; surplus cash and sale proceeds always land in brokerage. Property strategies are hold and sell-year (sell in the first year at or after `sell_year`), with no death-triggered sale. Property `share_A` is 1 (A), 0 (B) or 0.5 (both evenly), defaulting to 0.5 with two people and 1 with one; `label` is an editor-only name.
 - Supported income branches are citizen/resident and noncitizen/nonresident. By policy, for now, every non-citizen, including a green-card holder, is taxed as an NRA; omitted status follows citizenship. The resident-alien branch is not implemented, so an explicit noncitizen/resident combination blocks Run. One household domicile routes China tax for every member.
 - There are no tax overrides: every configuration uses the same bundled reference tables. No estate table or estate calculation exists; estate figures survive only inside the frozen oracle file.
 
@@ -67,7 +67,7 @@ Scientific manifests include normalized-scenario/table/reference hashes, build v
 | Identifier | Current value |
 |---|---|
 | Manifest / canonical | retire-manifest-v1 / retire-canonical-v1 |
-| Model | retire-model-v6 |
+| Model | retire-model-v7 |
 | RNG / draw convention | retire-rng-v1 / retire-draws-v4 |
 | Lifetime policy | both-alive-to-younger-max-age |
 | Stopping policy | younger-max-age-or-nonpositive-net-worth |

@@ -11,7 +11,7 @@ import type {
   RunnableScenario,
   RunRequest,
 } from '../model/types';
-import { FIXED_ACCOUNT_ORDER } from '../model/types';
+import { fixedAccountSlots } from '../model/types';
 import defaultTables from '../reference/tax-tables.json' with { type: 'json' };
 import { BUILD_VERSION } from '../build-info';
 import { LEDGER_REPORT_VERSION } from '../model/layout';
@@ -37,6 +37,8 @@ function defaultNode(node: SchemaNode, value: unknown, path: string): unknown {
       if (path.startsWith('accounts[')) {
         if (k === 'rule_of_55' && obj.type !== 'pre_tax') continue;
         if (k === 'allow_early_trad' && obj.type !== 'pre_tax') continue;
+        if (k === 'share_A' && obj.type !== 'brokerage') continue;
+        if (k === 'owner' && obj.type === 'brokerage') continue;
       }
       // B absent = one-person household; defaults must not materialize B.
       if (path === 'people' && k === 'B' && obj.B === undefined) continue;
@@ -68,6 +70,26 @@ export function normalizeScenario(draft: DraftScenario): Result<DraftScenario> {
   // 1 rather than the joint default, while an explicit 0.5 must still fail.
   if (pre.properties && pre.people?.B === undefined)
     for (const p of pre.properties) if (p.share_A === undefined) p.share_A = 1;
+  // Older two-person files hold one shared after-tax and one shared pre-tax
+  // account; split each evenly into A's and B's so their results carry over.
+  const old = pre.accounts as ObjectValue[] | undefined;
+  if (
+    pre.people?.B !== undefined &&
+    old?.length === 3 &&
+    ['brokerage', 'after_tax', 'pre_tax'].every(
+      (type, i) => old[i]?.type === type && old[i]?.owner === undefined,
+    )
+  )
+    pre.accounts = [
+      old[0],
+      ...[old[1], old[2]].flatMap((a) =>
+        (['A', 'B'] as const).map((owner) => ({
+          ...structuredClone(a),
+          ...(typeof a.balance === 'number' ? { balance: a.balance / 2 } : {}),
+          owner,
+        })),
+      ),
+    ] as DraftScenario['accounts'];
   const normalized = defaultNode(fieldTree, pre, '') as DraftScenario;
   // Tax status derives after defaults so an unchecked citizenship box (which
   // defaults to non-citizen) still resolves to nonresident treatment. Every
@@ -79,7 +101,26 @@ export function normalizeScenario(draft: DraftScenario): Result<DraftScenario> {
       else if (p.us_citizen === false) p.us_income_tax_status = 'nonresident';
     }
   }
+  // Where the liquid-asset share does not apply, liquid assets split evenly,
+  // or belong to A alone.
+  const liquid = normalized.accounts?.find((a) => a?.type === 'brokerage') as
+    ObjectValue | undefined;
+  if (liquid && !liquidShareApplies(normalized))
+    liquid.share_A = normalized.people?.B === undefined ? 1 : 0.5;
   return { ok: true, value: normalized };
+}
+// Attributing liquid assets only matters when A and B have different US tax
+// statuses. Works on raw drafts too: an omitted status follows citizenship,
+// and an unchecked citizenship box means non-citizen.
+export function liquidShareApplies(draft: DraftScenario): boolean {
+  const status = (id: 'A' | 'B') => {
+    const p = draft.people?.[id];
+    return (
+      p?.us_income_tax_status ??
+      (p?.us_citizen === true ? 'resident' : 'nonresident')
+    );
+  };
+  return draft.people?.B !== undefined && status('A') !== status('B');
 }
 export function parseScenario(text: string): Result<DraftScenario> {
   if (new TextEncoder().encode(text).byteLength > MAX_CONFIG_BYTES)
@@ -293,28 +334,38 @@ export function validateScenario(
   const ids = d.properties?.map((x) => x.id);
   if (ids && (ids.some((x) => !x?.trim()) || new Set(ids).size !== ids.length))
     add('properties', 'Property IDs must be unique and nonempty', 'reference');
-  const accounts = d.accounts ?? [];
+  const accounts = d.accounts ?? [],
+    slots = fixedAccountSlots(hasB);
   const fixedOk =
-    accounts.length === FIXED_ACCOUNT_ORDER.length &&
-    FIXED_ACCOUNT_ORDER.every(
-      (name, i) => accounts[i].name === name && accounts[i].type === name,
+    accounts.length === slots.length &&
+    slots.every(
+      (slot, i) =>
+        accounts[i].name === slot.type &&
+        accounts[i].type === slot.type &&
+        (accounts[i] as ObjectValue).owner === slot.owner,
     );
   if (!fixedOk)
     add(
       'accounts',
-      'Accounts must be the fixed three in order: brokerage, after_tax, pre_tax',
+      hasB
+        ? 'Accounts must be the fixed five in order: brokerage, after_tax for A then B, pre_tax for A then B'
+        : 'Accounts must be the fixed three in order: brokerage, after_tax, pre_tax, each owned by A',
       'reference',
     );
   accounts.forEach((a, i) => {
     const path = `accounts[${i}]`;
     range(a.balance, 0, Number.MAX_VALUE, `${path}.balance`);
     const ao = a as ObjectValue;
-    const forbidden =
-      a.type === 'pre_tax' ? [] : ['rule_of_55', 'allow_early_trad'];
+    const forbidden = [
+      ...(a.type === 'pre_tax' ? [] : ['rule_of_55', 'allow_early_trad']),
+      ...(a.type === 'brokerage' ? ['owner'] : ['share_A']),
+    ];
     forbidden.forEach((k) => {
       if (ao[k] !== undefined)
         add(`${path}.${k}`, 'Key is forbidden for this account type');
     });
+    if (a.type === 'brokerage')
+      range(ao.share_A as number, 0, 1, `${path}.share_A`);
     if (!(a as { allocation?: unknown }).allocation)
       add(`${path}.allocation`, 'Required allocation is missing', 'missing');
     const allocation =
@@ -329,7 +380,7 @@ export function validateScenario(
   });
   d.properties?.forEach((p, i) => {
     const path = `properties[${i}]`;
-    for (const k of ['share_A', 'land_share', 'selling_cost'] as const)
+    for (const k of ['land_share', 'selling_cost'] as const)
       range(p[k], 0, 1, `${path}.${k}`);
     for (const k of [
       'value',
@@ -354,6 +405,11 @@ export function validateScenario(
       add(
         `${path}.share_A`,
         'A one-person household holds every property fully as Person A',
+      );
+    if (hasB && ![0, 0.5, 1].includes(p.share_A as number))
+      add(
+        `${path}.share_A`,
+        'Owner must be Person A (1), Person B (0) or both evenly (0.5)',
       );
   });
   d.one_time?.forEach((v, i) =>
@@ -413,7 +469,7 @@ export function makeRunRequest(
       manifest_version: 'retire-manifest-v1',
       canonical_version: 'retire-canonical-v1',
       schema_version: 1,
-      model_version: 'retire-model-v6',
+      model_version: 'retire-model-v7',
       rng_version: 'retire-rng-v1',
       draw_version: 'retire-draws-v4',
       longevity_policy: 'both-alive-to-younger-max-age',

@@ -232,19 +232,28 @@ test('M02 M10: question-based guided setup builds a runnable configuration in a 
     dialog.getByText('Non-retirement investments, USD', { exact: true }),
   ).toHaveCount(0);
   await liquidAssets.fill('2000000');
+  // A citizen and a non-citizen: ask whose name the liquid assets are in.
+  const shareA = dialog.getByLabel('Person A’s share', { exact: true });
+  await expect(shareA).toHaveValue('0.5');
+  await shareA.fill('0.6');
   await dialog.getByRole('button', { name: 'Next', exact: false }).click();
   await expect(
     dialog.getByText('Question 5 / 6: Retirement', { exact: true }),
   ).toBeVisible();
-  const preTax = dialog.getByLabel('Pre-tax retirement USD', {
+  // Each person owns their own pre-tax and after-tax accounts.
+  const preTax = dialog.getByLabel('Pre-tax retirement USD, Person A', {
     exact: true,
   });
-  const afterTax = dialog.getByLabel('After-tax retirement USD', {
+  const afterTax = dialog.getByLabel('After-tax retirement USD, Person A', {
     exact: true,
   });
   await expect(preTax).toHaveAttribute('inputmode', 'numeric');
   await expect(afterTax).toHaveAttribute('inputmode', 'numeric');
-  await expect(dialog.locator('.currency-symbol')).toHaveCount(2);
+  await expect(dialog.locator('fieldset.wizard-person legend')).toHaveText([
+    'Person A',
+    'Person B',
+  ]);
+  await expect(dialog.locator('.currency-symbol')).toHaveCount(4);
   await expect(dialog.locator('.currency-symbol').first()).toHaveText('$');
   const preTaxFieldHeight = await preTax.evaluate(
     (el) => el.parentElement!.getBoundingClientRect().height,
@@ -300,6 +309,12 @@ test('M02 M10: question-based guided setup builds a runnable configuration in a 
   );
   await preTax.fill('900000');
   await afterTax.fill('150000');
+  await dialog
+    .getByLabel('Pre-tax retirement USD, Person B', { exact: true })
+    .fill('300000');
+  await dialog
+    .getByLabel('After-tax retirement USD, Person B', { exact: true })
+    .fill('0');
   await dialog.getByRole('button', { name: 'Next', exact: false }).click();
   await expect(
     dialog.getByText('Question 6 / 6: Horizon', { exact: true }),
@@ -344,6 +359,11 @@ test('M02 M10: question-based guided setup builds a runnable configuration in a 
   ).toBeVisible();
   await expect(dialog.getByText('Two people retiring in China.')).toBeVisible();
   await expect(
+    dialog.getByText(
+      'Liquid Assets 2,000,000 USD; retirement 1,200,000 USD pre-tax and 150,000 USD after-tax.',
+    ),
+  ).toBeVisible();
+  await expect(
     dialog.getByText('Unexpected medical shocks around 60,000 CNY.'),
   ).toBeVisible();
   await expect(
@@ -368,16 +388,22 @@ test('M02 M10: question-based guided setup builds a runnable configuration in a 
     expect(parsed.value.people!.domicile).toBe('China');
     expect(parsed.value.people!.A!.us_income_tax_status).toBe('resident');
     expect(parsed.value.people!.B!.us_income_tax_status).toBe('nonresident');
-    expect(parsed.value.accounts!.map((a) => a.type)).toEqual([
-      'brokerage',
-      'after_tax',
-      'pre_tax',
+    expect(
+      parsed.value.accounts!.map((a) => [
+        a.name,
+        (a as { owner?: string }).owner,
+        a.balance,
+      ]),
+    ).toEqual([
+      ['brokerage', undefined, 2000000],
+      ['after_tax', 'A', 150000],
+      ['after_tax', 'B', 0],
+      ['pre_tax', 'A', 900000],
+      ['pre_tax', 'B', 300000],
     ]);
-    expect(parsed.value.accounts!.map((a) => a.name)).toEqual([
-      'brokerage',
-      'after_tax',
-      'pre_tax',
-    ]);
+    expect((parsed.value.accounts![0] as { share_A?: number }).share_A).toBe(
+      0.6,
+    );
     expect(parsed.value.withdrawals).not.toHaveProperty('surplus_account');
     expect(parsed.value.medical!.shock_enabled).toBe(true);
     expect(parsed.value.medical!.shock_median).toBe(60000);

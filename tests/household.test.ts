@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   createControlDraft,
   createExampleDraft,
+  withHouseholdSize,
 } from '../src/config/constructors';
 import { validateScenario, makeRunRequest } from '../src/config/config';
 import { replayPathLedger } from '../src/model/engine';
@@ -15,13 +16,14 @@ function run(opts: {
   bStatus: 'resident' | 'nonresident';
   balance?: number;
 }) {
-  const d = createControlDraft();
+  const d = opts.couple
+    ? createControlDraft()
+    : withHouseholdSize(createControlDraft(), false);
   d.simulation!.max_age = 42;
   d.people!.domicile = opts.domicile;
   d.people!.A!.us_citizen = opts.aStatus === 'resident';
   d.people!.A!.us_income_tax_status = opts.aStatus;
-  if (!opts.couple) delete d.people!.B;
-  else {
+  if (opts.couple) {
     d.people!.B!.us_citizen = opts.bStatus === 'resident';
     d.people!.B!.us_income_tax_status = opts.bStatus;
   }
@@ -158,25 +160,19 @@ describe('one-or-two-person households with one domicile country', () => {
     expect(bNraUS.bill.usA).toBeGreaterThan(0);
   });
   it('rejects second-person references in a one-person household', () => {
-    const owned = createControlDraft();
-    delete owned.people!.B;
-    expect(validateScenario(owned, arithmeticReferences(0.03, 0)).ok).toBe(
+    const solo = () => withHouseholdSize(createControlDraft(), false);
+    expect(validateScenario(solo(), arithmeticReferences(0.03, 0)).ok).toBe(
       true,
     );
-    // Ownership keys are retired; any per-account owner is an unknown key.
-    const joint = createControlDraft();
-    delete joint.people!.B;
-    (joint.accounts![0] as Record<string, unknown>).owner = 'joint';
-    const vJoint = validateScenario(joint, arithmeticReferences(0.03, 0));
-    if (vJoint.ok) throw new Error('retired owner key should fail');
-    expect(
-      vJoint.issues.some(
-        (i) => i.code === 'unknown_key' && i.path === 'accounts.0.owner',
-      ),
-    ).toBe(true);
-    const soleB = createControlDraft();
-    delete soleB.people!.B;
-    (soleB.accounts![0] as Record<string, unknown>).owner = 'B';
+    // Dropping B without B's accounts leaves an invalid account layout.
+    const leftover = createControlDraft();
+    delete leftover.people!.B;
+    const vLeft = validateScenario(leftover, arithmeticReferences(0.03, 0));
+    if (vLeft.ok) throw new Error("B's leftover accounts should fail");
+    expect(vLeft.issues.some((i) => i.path === 'accounts')).toBe(true);
+    // A one-person household cannot give B a retirement account.
+    const soleB = solo();
+    (soleB.accounts![2] as Record<string, unknown>).owner = 'B';
     expect(validateScenario(soleB, arithmeticReferences(0.03, 0)).ok).toBe(
       false,
     );

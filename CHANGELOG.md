@@ -6,7 +6,22 @@ adds an entry here, newest first.
 
 ## Unreleased
 
-(nothing yet)
+Ownership is now set by the user. Saved configs keep loading, and results
+for spouses of the same age are unchanged.
+
+- Each person has their own after-tax and pre-tax retirement accounts: a
+  two-person plan now holds five accounts (one-person plans keep three).
+  Each account opens, takes RMDs and pays early-withdrawal penalties on its
+  own owner's age, so a younger spouse's locked account is no longer drawn
+  with a penalty. Both people's accounts of one type are drawn in
+  proportion to their balances.
+- When A and B have different US tax statuses (a citizen and an NRA),
+  "Person A's share" sets how much of the Non-retirement liquid assets is in
+  A's name (50% by default); their dividends, interest and gains are taxed
+  by owner. Otherwise the liquid assets split evenly, as before.
+- Each property belongs to Person A, Person B or both evenly.
+- Older two-person files load with each shared retirement account split
+  evenly between A and B. Run manifests report `retire-model-v7`.
 
 ## 0.7.1 — 2026-10-31
 

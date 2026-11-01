@@ -998,9 +998,9 @@
     "omission": "required; blank stays omitted and blocks Run",
     "default": null,
     "default_kind": "none",
-    "constraints": "Fixed identifier: brokerage, after_tax or pre_tax; all three accounts required in that order.",
+    "constraints": "Fixed identifier: brokerage, after_tax or pre_tax, in the fixed order; with two people each retirement identifier appears once for A, then once for B.",
     "gates": [],
-    "description": "The fixed identifier for this account: brokerage for Non-retirement liquid assets, after_tax for After-tax retirement savings, or pre_tax for Pre-tax retirement savings. Withdrawal order and property-sale destinations use this identifier. Surplus cash always goes to Non-retirement liquid assets."
+    "description": "The fixed identifier for this account: brokerage for Non-retirement liquid assets, after_tax for After-tax retirement savings, or pre_tax for Pre-tax retirement savings. Withdrawal order follows it. Surplus cash and property-sale proceeds always go to Non-retirement liquid assets."
   },
   {
     "path": "accounts[].type",
@@ -1014,12 +1014,30 @@
     "omission": "required; blank stays omitted and blocks Run",
     "default": null,
     "default_kind": "none",
-    "constraints": "Fixed per position: brokerage, then after_tax, then pre_tax; matches name.",
+    "constraints": "Fixed per position: brokerage, then after_tax, then pre_tax (A’s, then B’s, with two people); matches name.",
     "gates": [
       "H-HOLDINGS",
       "H-RETIREMENT"
     ],
-    "description": "The fixed account type, matching its identifier. Brokerage is a USD account with taxes on investment income and realized gains. Pre-tax is a pre-tax retirement account with withdrawal taxes and access rules. After-tax withdrawals are US tax free, but the chosen China pension treatment still applies. Both retirement accounts have age-based access."
+    "description": "The fixed account type, matching its identifier. Brokerage is a USD account with taxes on investment income and realized gains. Pre-tax is a pre-tax retirement account with withdrawal taxes and access rules. After-tax withdrawals are US tax free, but the chosen China pension treatment still applies. Retirement accounts open at their owner’s access age."
+  },
+  {
+    "path": "accounts[].owner",
+    "type": "enum A|B",
+    "unit": "owner",
+    "spec_section": "5.5",
+    "builder_section": "Schema",
+    "builder_control": "select",
+    "internal_path": "accounts[].owner",
+    "serialize_path": "accounts[].owner",
+    "omission": "optional retirement accounts only (defaults to A); forbidden on Non-retirement liquid assets",
+    "default": "A",
+    "default_kind": "documented",
+    "constraints": "Fixed per position: with two people, the after-tax and the pre-tax account each come first for A, then for B; with one person every retirement account is A’s.",
+    "gates": [
+      "H-RETIREMENT"
+    ],
+    "description": "The one person who owns this retirement account; retirement accounts are never shared. Access age, required minimum distributions, early-withdrawal penalties and withdrawal taxes all follow this owner."
   },
   {
     "path": "accounts[].balance",
@@ -1037,7 +1055,25 @@
     "gates": [
       "H-HOLDINGS"
     ],
-    "description": "The account’s starting market value in USD. This is the full balance before future withdrawal taxes. It is divided among the selected asset allocations. A brokerage account’s tax cost basis always equals this balance. With two people the balance is owned evenly; with one person that person owns it fully."
+    "description": "The account’s starting market value in USD. This is the full balance before future withdrawal taxes. It is divided among the selected asset allocations. A brokerage account’s tax cost basis always equals this balance. Each retirement account belongs to its owner; Non-retirement liquid assets are split by Person A’s share."
+  },
+  {
+    "path": "accounts[].share_A",
+    "type": "number",
+    "unit": "fraction",
+    "spec_section": "5.5",
+    "builder_section": "Schema",
+    "builder_control": "numeric",
+    "internal_path": "accounts[].share_A",
+    "serialize_path": "accounts[].share_A",
+    "omission": "optional Non-retirement liquid assets only (defaults to 0.5); forbidden on retirement accounts",
+    "default": 0.5,
+    "default_kind": "documented",
+    "constraints": "0...1. Used only when A and B have different US tax statuses; otherwise 0.5 with two people and 1 with one.",
+    "gates": [
+      "H-HOLDINGS"
+    ],
+    "description": "The fraction of Non-retirement liquid assets held in Person A’s name, as a decimal: 0.7 means 70% for A and 30% for B. Dividends, interest and gains are taxed by owner, so the split matters only when A and B have different US tax statuses."
   },
   {
     "path": "accounts[].allocation.us_stocks",
@@ -1187,14 +1223,14 @@
     "builder_control": "numeric",
     "internal_path": "properties[].share_A",
     "serialize_path": "properties[].share_A",
-    "omission": "derived from household size when omitted (1 solo, 0.5 joint); hidden from the Builder",
+    "omission": "optional; omitted means shared evenly with two people and Person A with one",
     "default": 0.5,
     "default_kind": "documented",
-    "constraints": "See spec §§5.8/9.2; money>=0, valid factors, fractions in[0,1].",
+    "constraints": "1 (Person A), 0 (Person B) or 0.5 (both evenly); a one-person household uses 1.",
     "gates": [
       "H-PROPERTY"
     ],
-    "description": "Person A’s ownership share of the property; the rest belongs to B. Enter 0.5 for equal ownership. This splits rent, basis and gains between the two taxpayers."
+    "description": "Who owns the property: Person A (1), Person B (0) or both evenly (0.5). Rent, basis and gains are taxed by owner."
   },
   {
     "path": "properties[].value",

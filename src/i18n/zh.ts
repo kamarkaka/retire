@@ -105,6 +105,10 @@ const zhUI1 = {
   'list.remove': '删除',
   'properties.labelPlaceholder': '例如：家庭住址（可选）',
   'properties.itemLabel': '房产',
+  'properties.owner': '所有者',
+  'properties.ownerA': '成员 A',
+  'properties.ownerB': '成员 B',
+  'properties.ownerBoth': '两人各 50%',
   'one_time.itemLabel': '一次性支出',
   'one_time.namePlaceholder': '例如：搬家、购车',
   'list.add': '+ 添加{label}',
@@ -133,6 +137,7 @@ const zhUI1 = {
   'accounts.afterTax': '税后退休储蓄',
   'accounts.order': '第 {index}/3 顺位支取',
   'accounts.jointOwnership': '两人平均拥有',
+  'accounts.shareA': '成员 A 的份额',
   'accounts.repairNotice': '该配置未使用三个固定账户。请重置后继续。',
   'accounts.repair': '重置为三个固定账户',
   'accounts.stocks': '股票',
@@ -240,8 +245,13 @@ const zhUI1 = {
   'tutorial.afterTax': '税后',
   'tutorial.afterTaxNote': '（Roth）',
   'tutorial.afterTaxAria': '税后退休账户 美元',
+  'tutorial.preTaxAriaPerson': '税前退休账户 美元，{person}',
+  'tutorial.afterTaxAriaPerson': '税后退休账户 美元，{person}',
+  'tutorial.shareA': '成员 A 的份额',
+  'tutorial.shareNote':
+    'A 与 B 的美国税务身份不同，流动资产登记在谁名下会影响税负。0.7 表示成员 A 占 70%，成员 B 占 30%。',
   'tutorial.retirementNote':
-    '两人时每个账户平均拥有；一人时由该人全部拥有。支取顺序为：先非退休资产，再税后，最后税前。',
+    '每个退休账户只属于一个人。支取顺序为：先非退休资产，再税后，最后税前；两人的同类账户按余额比例支取。',
   'tutorial.q5': '方案从哪一年开始，规划到多少岁？',
   'tutorial.startYear': '方案起始年份',
   'tutorial.throughAge': '规划至年龄',
@@ -539,6 +549,7 @@ const zhLabels: Record<string, string> = {
   mortgage_years_left: '房贷剩余年限',
   n_paths: '路径数',
   name: '名称',
+  owner: '所有者',
   outlook_shift: '前景偏移',
   pension: '养老金 / 年金',
   property_tax_annual: '房产税（年）',
@@ -623,6 +634,8 @@ const zhEnums: Record<string, string> = {
   USD: 'USD',
   US: '美国',
   China: '中国',
+  A: '成员 A',
+  B: '成员 B',
   F: '女',
   M: '男',
   brokerage: '证券账户',
@@ -665,6 +678,7 @@ const zhUnits: Record<string, string> = {
   label: '标签',
   'label/reference/provenance': '标签/引用/溯源',
   mode: '模式',
+  owner: '所有者',
   paths: '路径数',
   'persistence factor': '持续性系数',
   'sale policy': '出售政策',
@@ -1040,22 +1054,37 @@ const zhFields: Record<string, FieldText> = {
   },
   'accounts[].name': {
     description:
-      '该账户的固定标识：非退休流动资产用 brokerage，税后退休储蓄用 after_tax，税前退休储蓄用 pre_tax。支取顺序与房产出售去向使用该标识。盈余现金恒入非退休流动资产。',
+      '该账户的固定标识：非退休流动资产用 brokerage，税后退休储蓄用 after_tax，税前退休储蓄用 pre_tax。支取顺序依此标识。盈余现金与房产出售所得恒入非退休流动资产。',
     omission: REQUIRED,
     constraints:
-      '固定标识：brokerage、after_tax 或 pre_tax；三个账户缺一不可且按此顺序。',
+      '固定标识：brokerage、after_tax 或 pre_tax，按固定顺序；两人时每种退休标识先为 A、再为 B 各出现一次。',
   },
   'accounts[].type': {
     description:
-      '固定的账户类型，与标识一致。证券账户为美元账户，对投资收益与已实现利得征税。税前为税前退休账户，支取征税并有支取规则。税后支取免美国税，但所选中国养老金待遇仍适用。两个退休账户都有年龄限制。',
+      '固定的账户类型，与标识一致。证券账户为美元账户，对投资收益与已实现利得征税。税前为税前退休账户，支取征税并有支取规则。税后支取免美国税，但所选中国养老金待遇仍适用。退休账户在其所有者达到支取年龄时开放。',
     omission: REQUIRED,
-    constraints: '按位置固定：先证券，再税前，再税后；与标识一致。',
+    constraints:
+      '按位置固定：先证券，再税后，再税前（两人时先 A 后 B）；与标识一致。',
+  },
+  'accounts[].owner': {
+    description:
+      '拥有该退休账户的唯一成员；退休账户从不共有。支取年龄、最低强制分配、提前支取罚款与支取税都按该所有者计算。',
+    omission: '仅退休账户选填（缺省为 A）；非退休流动资产禁用',
+    constraints:
+      '按位置固定：两人时税后与税前账户各先为 A、再为 B；一人时所有退休账户均属 A。',
   },
   'accounts[].balance': {
     description:
-      '账户起始市值，美元。是未来缴税前的全额余额，按所选资产配置分配。证券账户的税务成本基础恒等于该余额。两人时余额平均拥有；一人时由该人全部拥有。',
+      '账户起始市值，美元。是未来缴税前的全额余额，按所选资产配置分配。证券账户的税务成本基础恒等于该余额。每个退休账户归其所有者；非退休流动资产按成员 A 的份额拆分。',
     omission: REQUIRED,
     constraints: STRICT,
+  },
+  'accounts[].share_A': {
+    description:
+      '登记在成员 A 名下的非退休流动资产比例，填小数：0.7 表示 A 占 70%、B 占 30%。股息、利息与利得按所有者征税，因此仅当 A 与 B 的美国税务身份不同时，此拆分才有影响。',
+    omission: '仅非退休流动资产选填（缺省为 0.5）；退休账户禁用',
+    constraints:
+      '0 至 1。仅当 A 与 B 的美国税务身份不同时使用；否则两人时为 0.5，一人时为 1。',
   },
   'accounts[].allocation.us_stocks': {
     description:
@@ -1101,9 +1130,9 @@ const zhFields: Record<string, FieldText> = {
   },
   'properties[].share_A': {
     description:
-      '成员 A 的房产所有权份额，其余归 B。均分填 0.5。在两位纳税人之间拆分租金、基础与利得。',
-    omission: OPTIONAL,
-    constraints: '见规范 §5.8/9.2；金额 ≥0，系数有效，比例在 [0,1]。',
+      '房产的所有者：成员 A（1）、成员 B（0）或两人平均（0.5）。租金、基础与利得按所有者征税。',
+    omission: '选填；缺省时两人为平均共有，一人为成员 A',
+    constraints: '1（成员 A）、0（成员 B）或 0.5（两人平均）；一人家庭为 1。',
   },
   'properties[].value': {
     description:

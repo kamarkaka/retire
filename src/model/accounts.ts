@@ -21,8 +21,13 @@ export function initialAccount(
   config: AccountConfig,
   twoPeople: boolean,
 ): AccountState {
-  // Ownership is derived: even split with two people, full A with one.
-  const shares = twoPeople ? { A: 0.5, B: 0.5 } : { A: 1, B: 0 };
+  // Liquid assets split by share_A; each retirement account has one owner.
+  const shareA = !twoPeople
+    ? 1
+    : config.type === 'brokerage'
+      ? config.share_A
+      : Number(config.owner === 'A');
+  const shares = { A: shareA, B: 1 - shareA };
   return {
     name: config.name,
     shares,
@@ -59,8 +64,7 @@ export function access(
   year: number,
 ) {
   if (config.type === 'brokerage') return true;
-  // Jointly owned retirement accounts open once either owner reaches the
-  // access age.
+  // A retirement account opens once its owner reaches the access age.
   return (['A', 'B'] as const).some((id) => {
     const person = s.people[id];
     if (!person || !(state.shares[id] > 0)) return false;

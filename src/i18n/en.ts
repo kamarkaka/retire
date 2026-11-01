@@ -110,6 +110,10 @@ const enUI = {
   'list.remove': 'Remove',
   'properties.labelPlaceholder': 'e.g. home address (optional)',
   'properties.itemLabel': 'Property',
+  'properties.owner': 'Owner',
+  'properties.ownerA': 'Person A',
+  'properties.ownerB': 'Person B',
+  'properties.ownerBoth': 'Both, 50/50',
   'one_time.itemLabel': 'One-time cost',
   'one_time.namePlaceholder': 'e.g. relocation, car purchase',
   'list.add': '+ Add {label}',
@@ -138,6 +142,7 @@ const enUI = {
   'accounts.afterTax': 'After-tax retirement savings',
   'accounts.order': 'Withdrawn {index} of 3',
   'accounts.jointOwnership': 'Owned evenly by both people',
+  'accounts.shareA': 'Person A’s share',
   'accounts.repairNotice':
     'This configuration does not use the fixed three accounts. Reset to continue.',
   'accounts.repair': 'Reset to the three fixed accounts',
@@ -253,8 +258,13 @@ const enUI = {
   'tutorial.afterTax': 'After-tax',
   'tutorial.afterTaxNote': '(Roth)',
   'tutorial.afterTaxAria': 'After-tax retirement USD',
+  'tutorial.preTaxAriaPerson': 'Pre-tax retirement USD, {person}',
+  'tutorial.afterTaxAriaPerson': 'After-tax retirement USD, {person}',
+  'tutorial.shareA': 'Person A’s share',
+  'tutorial.shareNote':
+    'A and B have different US tax statuses, so whose name the liquid assets are in changes their taxes. 0.7 means 70% for Person A and 30% for Person B.',
   'tutorial.retirementNote':
-    'With two people each account is owned evenly; with one person that person owns everything. Withdrawals spend non-retirement assets first, then after-tax, then pre-tax.',
+    'Each retirement account belongs to one person. Withdrawals spend non-retirement assets first, then after-tax, then pre-tax; both people’s accounts of one kind are drawn in proportion to their balances.',
   'tutorial.q5':
     'When does the plan start, and through what age should it run?',
   'tutorial.startYear': 'Plan start year',

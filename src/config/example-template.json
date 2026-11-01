@@ -69,7 +69,19 @@
     {
       "name": "after_tax",
       "type": "after_tax",
-      "balance": 150000,
+      "owner": "A",
+      "balance": 75000,
+      "allocation": {
+        "us_stocks": 1,
+        "us_bonds": 0,
+        "usd_cash": 0
+      }
+    },
+    {
+      "name": "after_tax",
+      "type": "after_tax",
+      "owner": "B",
+      "balance": 75000,
       "allocation": {
         "us_stocks": 1,
         "us_bonds": 0,
@@ -79,7 +91,19 @@
     {
       "name": "pre_tax",
       "type": "pre_tax",
-      "balance": 1200000,
+      "owner": "A",
+      "balance": 600000,
+      "allocation": {
+        "us_stocks": 0.6,
+        "us_bonds": 0.4,
+        "usd_cash": 0
+      }
+    },
+    {
+      "name": "pre_tax",
+      "type": "pre_tax",
+      "owner": "B",
+      "balance": 600000,
       "allocation": {
         "us_stocks": 0.6,
         "us_bonds": 0.4,

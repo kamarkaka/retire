@@ -49,6 +49,7 @@ import type {
   PropertyConfig,
   HistoricalRow,
 } from '../model/types';
+import { fixedAccountSlots } from '../model/types';
 
 export interface VerificationCase {
   id: string;
@@ -497,26 +498,15 @@ export function runProductCase(c: VerificationCase): {
       s.market.home_cpi_mean = s.market.home_cpi_start = 0;
       s.market.fx_spot = s.market.fx_fair_value = 1;
       s.budget.included_health = 0;
-      s.accounts = [
-        {
-          name: 'brokerage',
-          type: 'brokerage',
-          balance: 0,
-          allocation: { us_stocks: 1 },
-        },
-        {
-          name: 'after_tax',
-          type: 'after_tax',
-          balance: i.initial,
-          allocation: { us_stocks: 1 },
-        },
-        {
-          name: 'pre_tax',
-          type: 'pre_tax',
-          balance: 0,
-          allocation: { us_stocks: 1 },
-        },
-      ];
+      // The frozen case funds one shared after-tax account; both owners are
+      // the same age, so even halves draw exactly like the shared account.
+      s.accounts = fixedAccountSlots(true).map(({ type, owner }) => ({
+        name: type,
+        type,
+        ...(owner ? { owner } : { share_A: 0.5 }),
+        balance: type === 'after_tax' ? i.initial / 2 : 0,
+        allocation: { us_stocks: 1 },
+      })) as ScenarioConfig['accounts'];
 
       const calculate = (returns: number[], w: number) => {
         s.budget.annual = w;

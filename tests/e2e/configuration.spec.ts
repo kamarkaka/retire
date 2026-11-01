@@ -32,8 +32,8 @@ test('M02 M10: every configuration input has plain-English hover/focus help, inc
   // Fixed account identities are not rendered; allocation cells are concise
   // inputs without hover help. The era dropdown is a UI shortcut for the
   // sampling window, not a config field; its help is asserted separately.
-  // Tax status is derived from citizenship, sex is retired, property share
-  // is derived from household size, the property id is internal, the
+  // Tax status is derived from citizenship, sex is retired, each retirement
+  // account's owner is fixed by its position, the property id is internal, the
   // property label and the one-time name live in their list headers, sale
   // proceeds always land in Non-retirement liquid assets, and the schema
   // version tab is hidden. The one-time currency is a dropdown prefix on
@@ -42,6 +42,7 @@ test('M02 M10: every configuration input has plain-English hover/focus help, inc
   const hidden = new Set([
       'accounts[].name',
       'accounts[].type',
+      'accounts[].owner',
       'people.A.sex',
       'people.B.sex',
       'people.A.us_income_tax_status',
@@ -49,7 +50,6 @@ test('M02 M10: every configuration input has plain-English hover/focus help, inc
       'one_time[].name',
       'properties[].id',
       'properties[].label',
-      'properties[].share_A',
       'schema_version',
     ]),
     prefixed = new Set(['one_time[].currency']),
@@ -253,7 +253,44 @@ test('M02 M10: wheel cannot step focused decimal inputs, including account alloc
   });
 });
 
-test('M02 M05 M09 M10: fixed three accounts, export/run/reload, and legacy holdings are rejected', async ({
+test('M02 M10: the liquid-asset share follows citizenship and properties have three owners', async ({
+  page,
+}, info) => {
+  await page.goto('/');
+  await uploadDraft(page, createExampleDraft());
+  await page.getByRole('button', { name: 'Accounts', exact: true }).click();
+  const share = page.getByLabel('accounts[0].share_A', { exact: true });
+  await expect(share).toBeVisible();
+  // Making B a citizen as well re-derives B's uploaded tax status, so Run
+  // stays available and the split no longer applies.
+  await page.getByRole('button', { name: 'People', exact: true }).click();
+  await page.getByLabel('people.B.us_citizen', { exact: true }).check();
+  await page.getByRole('button', { name: 'Accounts', exact: true }).click();
+  await expect(share).toHaveCount(0);
+  await expect(page.getByText('Owned evenly by both people')).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Run simulation', exact: false }),
+  ).toBeEnabled();
+  await page.getByRole('button', { name: 'Properties', exact: true }).click();
+  const owner = page.getByLabel('properties[0].share_A', { exact: true });
+  await expect(owner.locator('option')).toHaveText([
+    'Person A',
+    'Person B',
+    'Both, 50/50',
+  ]);
+  await expect(owner).toHaveValue('0.5');
+  await owner.selectOption({ label: 'Person B' });
+  const config = await saveDraftText(
+    page,
+    `${info.project.name}-ownership.toml`,
+  );
+  const parsed = parseScenario(config.text);
+  if (!parsed.ok) throw new Error(JSON.stringify(parsed.issues));
+  expect(parsed.value.properties![0].share_A).toBe(0);
+  expect(parsed.value.people!.B!.us_income_tax_status).toBe('resident');
+});
+
+test('M02 M05 M09 M10: fixed owned accounts, export/run/reload, and legacy holdings are rejected', async ({
   page,
 }, info) => {
   const errors: string[] = [];
@@ -271,17 +308,34 @@ test('M02 M05 M09 M10: fixed three accounts, export/run/reload, and legacy holdi
   await expect(
     page.getByRole('button', { name: 'Remove', exact: true }),
   ).toHaveCount(0);
-  for (const index of [0, 1, 2])
-    for (const field of ['name', 'type', 'owner', 'share_A', 'interest_rate'])
+  for (const index of [0, 1, 2, 3, 4])
+    for (const field of ['name', 'type', 'owner', 'interest_rate'])
       await expect(
         page.getByLabel(`accounts[${index}].${field}`, { exact: true }),
       ).toHaveCount(0);
-  await expect(page.getByText('Withdrawn 1 of 3')).toBeVisible();
-  await expect(page.getByText('Withdrawn 2 of 3')).toBeVisible();
-  await expect(page.getByText('Withdrawn 3 of 3')).toBeVisible();
-  await expect(
-    page.getByText('Owned evenly by both people').first(),
-  ).toBeVisible();
+  // Each person owns one after-tax and one pre-tax account; both people's
+  // accounts of a type share a withdrawal position.
+  await expect(page.getByText('Withdrawn 1 of 3')).toHaveCount(1);
+  await expect(page.getByText('Withdrawn 2 of 3')).toHaveCount(2);
+  await expect(page.getByText('Withdrawn 3 of 3')).toHaveCount(2);
+  for (const title of [
+    'After-tax retirement savings · Person A',
+    'After-tax retirement savings · Person B',
+    'Pre-tax retirement savings · Person A',
+    'Pre-tax retirement savings · Person B',
+  ])
+    await expect(
+      page.getByRole('heading', { name: title, exact: true }),
+    ).toBeVisible();
+  // A citizen and an NRA: the liquid-asset split applies and is editable.
+  const share = page.getByLabel('accounts[0].share_A', { exact: true });
+  await expect(share).toHaveValue('0.5');
+  for (const index of [1, 2, 3, 4])
+    await expect(
+      page.getByLabel(`accounts[${index}].share_A`, { exact: true }),
+    ).toHaveCount(0);
+  await share.fill('0.7');
+  await expect(page.getByText('Owned evenly by both people')).toHaveCount(0);
   const balance = page.getByLabel('accounts[0].balance', { exact: true });
   await expect(
     page.locator('[data-config-field="accounts[0].balance"] .currency-symbol'),
@@ -319,14 +373,20 @@ test('M02 M05 M09 M10: fixed three accounts, export/run/reload, and legacy holdi
   expect(config.text).not.toContain('holdings');
   expect(config.text).not.toContain('holding_profiles');
   expect(config.text).not.toContain('surplus_account');
-  expect(config.text).not.toContain('owner =');
   const parsed = parseScenario(config.text);
   if (!parsed.ok) throw new Error(JSON.stringify(parsed.issues));
-  expect(parsed.value.accounts!.map((a) => a.name)).toEqual([
+  expect(
+    parsed.value.accounts!.map((a) =>
+      [a.name, (a as { owner?: string }).owner].filter(Boolean).join(':'),
+    ),
+  ).toEqual([
     'brokerage',
-    'after_tax',
-    'pre_tax',
+    'after_tax:A',
+    'after_tax:B',
+    'pre_tax:A',
+    'pre_tax:B',
   ]);
+  expect((parsed.value.accounts![0] as { share_A?: number }).share_A).toBe(0.7);
   expect(parsed.value.accounts![0].balance).toBe(1300000);
   expect(parsed.value.accounts![0].allocation).toEqual({
     us_stocks: 0.5,

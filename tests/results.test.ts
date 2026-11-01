@@ -123,16 +123,12 @@ it('M11 withdrawal sequencing uses the actual loop: bad-first 77,500; good-first
   d.market.fx_spot = d.market.fx_fair_value = 1;
   d.market.home_cpi_mean = d.market.home_cpi_start = 0;
   d.market.fx_spot = d.market.fx_fair_value = 1;
-  d.accounts = [
-    { ...d.accounts[0], balance: 0 },
-    {
-      name: 'after_tax',
-      type: 'after_tax',
-      balance: 100000,
-      allocation: { us_stocks: 1 },
-    },
-    { ...d.accounts[2], balance: 0 },
-  ];
+  // Only A's after-tax account holds money, like the former shared one.
+  d.accounts = d.accounts.map((a) =>
+    a.type === 'after_tax' && a.owner === 'A'
+      ? { ...a, balance: 100000, allocation: { us_stocks: 1 } }
+      : { ...a, balance: 0 },
+  );
   const v = validateScenario(d, ZERO_RETURN_TAPE);
   if (!v.ok) throw new Error(JSON.stringify(v.issues));
   const req = makeRunRequest(v.value.scenario, ZERO_RETURN_TAPE),

@@ -6,6 +6,7 @@ schema_version = 1
 [[accounts]]
 balance = 2390572.9770677146
 name = "brokerage"
+share_A = 0.5
 type = "brokerage"
 
 [accounts.allocation]
@@ -16,6 +17,18 @@ usd_cash = 1
 [[accounts]]
 balance = 0
 name = "after_tax"
+owner = "A"
+type = "after_tax"
+
+[accounts.allocation]
+us_bonds = 0
+us_stocks = 0
+usd_cash = 1
+
+[[accounts]]
+balance = 0
+name = "after_tax"
+owner = "B"
 type = "after_tax"
 
 [accounts.allocation]
@@ -27,6 +40,20 @@ usd_cash = 1
 allow_early_trad = false
 balance = 0
 name = "pre_tax"
+owner = "A"
+rule_of_55 = false
+type = "pre_tax"
+
+[accounts.allocation]
+us_bonds = 0
+us_stocks = 0
+usd_cash = 1
+
+[[accounts]]
+allow_early_trad = false
+balance = 0
+name = "pre_tax"
+owner = "B"
 rule_of_55 = false
 type = "pre_tax"
 
@@ -37,6 +64,9 @@ usd_cash = 1
 
 [budget]
 annual = 250000
+flex_cut = 0.15
+flex_enabled = false
+flex_raise = 0.15
 included_health = 38000
 
 [market]
@@ -57,6 +87,7 @@ home_cpi_start = 0.04
 income_yield_us_bonds = 0
 income_yield_us_stocks = 0
 medical_excess_inflation = 0
+outlook_shift = 0
 sample_end = 2025
 sample_start = 1928
 
@@ -81,10 +112,20 @@ birth_year = 1986
 us_citizen = true
 us_income_tax_status = "resident"
 
+[people.A.pension]
+annual = 0
+cola = true
+start_age = 65
+
 [people.B]
 birth_year = 1986
 us_citizen = false
 us_income_tax_status = "nonresident"
+
+[people.B.pension]
+annual = 0
+cola = true
+start_age = 65
 
 [simulation]
 max_age = 89

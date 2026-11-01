@@ -7,6 +7,7 @@ import {
   createExampleDraft,
   createControlDraft,
   createHouseholdDraft,
+  withHouseholdSize,
 } from '../../src/config/constructors';
 import { hashObject } from '../../src/model/canonical';
 import { LEDGER_FIELDS, LI } from '../../src/model/layout';
@@ -38,16 +39,16 @@ test('M03 M04 M10: production worker and ledger use observed NYU/FRED returns', 
     income_yield_us_bonds: 0,
   });
   d.budget = { annual: 10000, included_health: 0 };
-  d.accounts = [
-    { ...d.accounts![0], balance: 0 },
-    {
-      name: 'after_tax',
-      type: 'after_tax',
-      balance: 100000,
-      allocation: { us_stocks: 0.4, us_bonds: 0.6, usd_cash: 0 },
-    },
-    { ...d.accounts![2], balance: 0 },
-  ];
+  // Only A's after-tax account holds money, like the former shared one.
+  d.accounts = d.accounts!.map((a) =>
+    a.type === 'after_tax' && (a as { owner?: string }).owner === 'A'
+      ? {
+          ...a,
+          balance: 100000,
+          allocation: { us_stocks: 0.4, us_bonds: 0.6, usd_cash: 0 },
+        }
+      : { ...a, balance: 0 },
+  );
   await page.goto('/');
   await expect(page.locator('.market-data')).toContainText(
     'NYU/FRED historical US market data',
@@ -422,8 +423,7 @@ test('M08: a 50-year planning config uses historical returns and integer money d
 test('M09: one-person US ledger shows USD columns and hides second-person and China columns', async ({
   page,
 }) => {
-  const d = createControlDraft();
-  delete d.people!.B;
+  const d = withHouseholdSize(createControlDraft(), false);
   d.people!.domicile = 'US';
   d.people!.A!.pension = { annual: 60000, start_age: 40, cola: false };
   d.simulation!.n_paths = 1;
@@ -462,8 +462,7 @@ test('M09: one-person US ledger shows USD columns and hides second-person and Ch
 test('M09: a non-citizen is an NRA and the NRA tax table shows pension income', async ({
   page,
 }) => {
-  const d = createControlDraft();
-  delete d.people!.B;
+  const d = withHouseholdSize(createControlDraft(), false);
   d.people!.domicile = 'US';
   d.people!.A!.us_citizen = false;
   delete d.people!.A!.us_income_tax_status;

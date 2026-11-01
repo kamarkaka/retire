@@ -4,7 +4,11 @@ import type {
   FieldIssue,
   PublicReferenceBundle,
 } from './model/types';
-import { createExampleDraft, createEmptyDraft } from './config/constructors';
+import {
+  createExampleDraft,
+  createEmptyDraft,
+  withHouseholdSize,
+} from './config/constructors';
 import {
   normalizeScenario,
   parseScenario,
@@ -157,7 +161,7 @@ export default function App() {
   // freshly drawn seed. Explicit and uploaded values are never touched;
   // only drafts born blank get these.
   const freshBlankDraft = (): DraftScenario => {
-    const blank = createEmptyDraft();
+    let blank = createEmptyDraft();
     if (blank.people) blank.people.domicile = 'US';
     blank.simulation = {
       ...blank.simulation,
@@ -171,7 +175,7 @@ export default function App() {
     // whose stale clone could overwrite an early edit.
     const second = blank.people?.B;
     if (second && Object.keys(second).length === 0)
-      delete (blank.people as Record<string, unknown>).B;
+      blank = withHouseholdSize(blank, false);
     return blank;
   };
   const pickMode = (mode: 'basic' | 'advanced') => {

@@ -1,7 +1,7 @@
 # Retirement Monte Carlo Simulator: Design Spec
 
 - **Date:** 2026-10-18
-- **Status:** Browser web app with server-managed public market data, implemented through the M00–M11 software steps and extended by releases 0.1.0–0.6.0 ([changelog](../CHANGELOG.md)). Human milestone sign-offs are retired by user instruction; `npm run check` is the automated gate, comparing applicable cases with the independent M00 oracles while superseded cases stay explicitly retired. Financial corrections, common input validation and source status remain explicit (§6.9, §9.2, §13). The revision log records decisions as they were made; the sections after it describe the code as of revision 47.
+- **Status:** Browser web app with server-managed public market data, implemented through the M00–M11 software steps and extended by releases 0.1.0–0.6.0 ([changelog](../CHANGELOG.md)). Human milestone sign-offs are retired by user instruction; `npm run check` is the automated gate, comparing applicable cases with the independent M00 oracles while superseded cases stay explicitly retired. Financial corrections, common input validation and source status remain explicit (§6.9, §9.2, §13). The revision log records decisions as they were made; the sections after it describe the code as of revision 48.
 - **Implementation plan:** [Milestones and automated verification](2026-10-18-retirement-sim.md)
 - **Project root:** `/Users/mengcao/development/retire` ([app usage and test commands](../README.md)); bundled US market rows are observed NYU/FRED history; independent source receipts and calibration are recorded.
 - **Review record:** [Review request](2026-10-18-retirement-sim-design-review-request.md) and [independent decisions](2026-10-18-retirement-sim-design-review-decisions.md).
@@ -70,6 +70,7 @@
    - **Guided setup and languages:** Easy/Power guided setup and an English/Chinese UI; the default path count is 5,000 (§8.1).
 46. **Non-citizens are NRA; code consistency fixes (2026-10-30).** By user decision, every non-US citizen, including a green-card holder, is taxed as a US nonresident alien for now. An explicit noncitizen/resident status still blocks Run because the resident-alien branch is not implemented (§1.2, §6.3). Manifests move to `retire-model-v6` and `retire-draws-v4`, covering the post-v5.1 features and the `spend_flex` stream, and drop `cny_cash_policy`. The Assumptions page loses its Cash CNY card, the ledger CSV comment no longer mentions CNY cash, and the year-detail NRA tax table splits retirement distributions from pension income.
 47. **Dead list editor removed; funded-share aggregate renamed (2026-10-30).** No configuration field has ever used the `string[]`, `number[]` or `[number,number][]` types, so their validation rules and the primitive-list/tax-bracket editor, with its strings and styles, are removed. The aggregate `yearly_alive_not_depleted` becomes `yearly_success_probability`: the share of paths not yet depleted in each year, whose final value equals `success_probability`. No results change.
+48. **User-set ownership (2026-10-31).** Attribution only matters when A and B have different US tax statuses. Retirement accounts always have one owner: a two-person household holds five fixed accounts (brokerage, A's and B's after-tax, A's and B's pre-tax), drawn type by type in proportion to accessible balances, with access, RMDs and penalties on each owner's age. Brokerage `share_A` sets Person A's part of the liquid assets when the two tax statuses differ, defaulting to 0.5; otherwise it is 0.5 with two people and 1 with one. Each property belongs to A (1), B (0) or both evenly (0.5). Older two-person files with shared retirement accounts split them evenly on load, which reproduces their results. The model moves to `retire-model-v7` (§5.5, §5.8, §8.1, §9.2–§9.4).
 
 
 ---
@@ -82,7 +83,7 @@ For one household, the simulator answers: *"If we retire in mainland China start
 
 - **Decisions:**
   - spending level and optional flexible-spending guardrails;
-  - asset allocation within the three fixed accounts;
+  - asset allocation within the fixed accounts;
   - pension or annuity income and its start age;
   - whether to hold and rent the US property or sell it, and when.
 - **Shocks:**
@@ -425,13 +426,13 @@ There are no survivor eligibility/amount/claim controls or benefit transitions; 
 
 ### 5.5 Accounts and fixed income treatment
 
-Account fields are `name`, `type`, `balance`, `allocation` and, for `pre_tax` only, `rule_of_55` and `allow_early_trad`. Every configuration holds exactly three accounts in this fixed order, which is also the withdrawal order: `brokerage` (Non-retirement liquid assets), `after_tax` (After-tax retirement savings) and `pre_tax` (Pre-tax retirement savings). Names and types are fixed and hidden in the builder.
+Account fields are `name`, `type`, `balance`, `allocation`, `share_A` for `brokerage` only, `owner` for retirement accounts only and, for `pre_tax` only, `rule_of_55` and `allow_early_trad`. The accounts follow a fixed order, which is also the withdrawal order: `brokerage` (Non-retirement liquid assets), `after_tax` (After-tax retirement savings) and `pre_tax` (Pre-tax retirement savings). A one-person household holds three accounts, all A's. A two-person household holds five: `brokerage`, A's then B's `after_tax`, and A's then B's `pre_tax`. Names, types and owners are fixed and hidden in the builder.
 
 There are no per-asset income settings. Brokerage income is fixed by asset: `us_stocks` earnings at the configured dividend yield are qualified dividends, `us_bonds` earnings at the configured bond yield are coupon interest, and `usd_cash` earns its full market return (the T-bill rate) as money-market interest. Bond sales realize zero gain (held to maturity). All income is US source. Retirement wrappers record no annual income; their rules apply to withdrawals.
 
-Ownership is derived: each account is split evenly with two people and owned fully by A with one. Shares stay fixed and drive income attribution, access, RMDs and penalties per owner. The brokerage account starts with tax basis equal to its balance, allocated by asset weights; reinvested taxable income increases basis, and year-end rebalancing can realize taxable gains. There are no inheritance transfers or basis step-ups.
+Retirement accounts always have exactly one `owner`, whose age drives access, RMDs and early-withdrawal penalties and whose taxes the withdrawals enter. Accounts of one type are drawn together, in proportion to their accessible balances, so a younger spouse's locked account is skipped rather than penalized. Brokerage `share_A` is Person A's fixed part of the liquid assets and of their income and gains; B holds the rest. Attribution only matters when A and B have different US tax statuses, so `share_A` (default 0.5) applies only then; otherwise normalization sets 0.5 with two people and 1 with one. Older two-person files with one shared `after_tax` and one shared `pre_tax` account load with each split evenly into A's and B's, which reproduces their results. The brokerage account starts with tax basis equal to its balance, allocated by asset weights; reinvested taxable income increases basis, and year-end rebalancing can realize taxable gains. There are no inheritance transfers or basis step-ups.
 
-Retired holding maps/links, cash account types (`cash_usd`, `cash_cny`), per-account `owner`/`share_A`/`cost_basis`/`interest_rate` and the old `taxable` type are rejected on import. New exports contain no holding declarations.
+Retired holding maps/links, cash account types (`cash_usd`, `cash_cny`), per-account `cost_basis`/`interest_rate` and the old `taxable` type are rejected on import, as are `owner` on `brokerage` and `share_A` on retirement accounts. New exports contain no holding declarations.
 
 | Type | Currency / treatment |
 |---|---|
@@ -466,7 +467,7 @@ Retired holding maps/links, cash account types (`cash_usd`, `cash_cny`), per-acc
 ### 5.8 Properties (US)
 
 **Fields:** all properties are US properties.
-- identity and ownership: `id` (stable unique ID), optional editor-only `label`, and `share_A`, derived from household size when omitted (1 alone, 0.5 joint) and hidden in the builder;
+- identity and ownership: `id` (stable unique ID), optional editor-only `label`, and `share_A`: 1 (Person A), 0 (Person B) or 0.5 (both evenly), chosen in the builder with two people and defaulting to 0.5; a one-person household owns every property (1);
 - value and basis: `value, cost_basis, land_share (0.2), depreciation_taken`;
 - mortgage: `mortgage_balance, mortgage_rate, mortgage_years_left`;
 - rent and running costs: `rent_monthly, maintenance_annual, property_tax_annual, insurance_annual, hoa_monthly`;
@@ -785,9 +786,9 @@ CSV uses round-trip-safe numeric strings, identifies the immutable run/path/mani
 
 ### 8.1 Local configuration entry and builder
 
-The start page offers the sample config, TOML upload and guided setup. Guided setup starts from a blank draft (US domicile, current-year start, Max age 110, random seed, one person): Easy mode asks six questions, Power mode walks nine steps with the builder editors embedded, and finishing runs the simulation. All inputs use the same strict normalization/validation; user files are never sent to a configuration service or automatically persisted. Download saves a draft; reload requires re-upload. The UI switches between English and Chinese live.
+The start page offers the sample config, TOML upload and guided setup. Guided setup starts from a blank draft (US domicile, current-year start, Max age 110, random seed, one person): Easy mode asks six questions, Power mode walks nine steps with the builder editors embedded, and finishing runs the simulation. With two people, Easy mode asks for each person's pre-tax and after-tax savings, and for Person A's share of the liquid assets when only one of them is a US citizen. All inputs use the same strict normalization/validation; user files are never sent to a configuration service or automatically persisted. Download saves a draft; reload requires re-upload. The UI switches between English and Chinese live.
 
-The builder covers the 86 serialized fields in `fields.json` except the derived or retired `share_A`, `us_income_tax_status` and `sex`, which remain editable through TOML. Simulation has only start year, path count, seed and Max age; Random seed buttons share the draft seed and draw a valid uint32.
+The builder covers the 88 serialized fields in `fields.json` except the fixed account identities (`name`, `type`, `owner`), the derived `us_income_tax_status` and the retired `sex`, which remain editable through TOML. Brokerage `share_A` shows only when A and B have different US tax statuses, and the property owner choice only with two people. Adding or removing Person B adds empty B retirement accounts or removes them, and a one-person household owns every property. Simulation has only start year, path count, seed and Max age; Random seed buttons share the draft seed and draw a valid uint32.
 
 Markets, inflation & FX contains three sections:
 
@@ -849,15 +850,15 @@ Local imports and the builder share `parseScenario`, `normalizeScenario` and `va
 - Citizen/resident and noncitizen/nonresident income branches are supported, and an omitted status follows citizenship. A citizen cannot use NRA; every non-citizen, including a green-card holder, is an NRA, so an explicit noncitizen/resident combination is unsupported. Domicile is one household-level US/China selection. There are no estate inputs.
 - Each start age is an integer in 18…100. Max age is an integer in 18…200 and at least the younger start age (or the single start age). The older person may exceed Max age; the inclusive fixed horizon must remain positive.
 - Nonzero initial capital/passive/FTC/bill histories need a schema extension; examples assume zero initial histories.
-- Each of the three fixed accounts needs a nonnegative balance and an allocation that is nonnegative and sums to 1 within 1e-6. `rule_of_55` and `allow_early_trad` are allowed only on `pre_tax`. Retired holdings and account type names are rejected on import.
-- Withdrawal order is fixed, and surplus cash and sale proceeds go to `brokerage`. Property hold and no last-resort sale together enforce no-sale behavior. Basis/loan/cost inputs remain required for possible sale treatment. A one-person household holds every property fully (`share_A = 1`), and a positive mortgage needs remaining years.
+- The accounts must match the household's fixed layout and owners (three for one person, five for two). Each needs a nonnegative balance and an allocation that is nonnegative and sums to 1 within 1e-6. `rule_of_55` and `allow_early_trad` are allowed only on `pre_tax`, `owner` only on retirement accounts and `share_A` only on `brokerage`, within [0, 1]. Retired holdings and account type names are rejected on import.
+- Withdrawal order is fixed by type, with accounts of one type drawn in proportion to their accessible balances, and surplus cash and sale proceeds go to `brokerage`. Property hold and no last-resort sale together enforce no-sale behavior. Basis/loan/cost inputs remain required for possible sale treatment. A one-person household holds every property fully (`share_A = 1`); with two people `share_A` is 1, 0 or 0.5. A positive mortgage needs remaining years.
 - Budget requires nonnegative annual/health amounts with health no larger than annual; both are single-source amounts. Flexible-spending cut/raise limits lie in [0, 1]. Care has enabled/start-age/monthly/real-growth controls and is always additional. Pensions need a nonnegative annual amount and a start age in 0…120. Growth/factor and money ranges are enforced.
 - Social Security is not modeled: there are no inputs and no benefits are ever paid.
 - Market window is within the active source history and at least ten years; bootstrap mean is at least one; outlook shift lies in −0.1…0.1. Spot/fair value are positive; valid mode/drift/spread/noise ranges and generated factors are required. An inadmissible window or generated factor fails explicitly instead of clipping/resampling/dropping paths.
 - There are no tax overrides: every configuration uses the same bundled reference tables.
 - Integer path count is 1…100,000 and seed 0…4,294,967,295. Client-memory preflight includes pinned results and can reject a requested size without changing N.
 
-All 86 current paths and omission/default rules are in [`src/config/fields.json`](../src/config/fields.json). Numeric text precision is retained while editing; invalid incomplete/nonfinite numeric entries block Run rather than quietly using a default.
+All 88 current paths and omission/default rules are in [`src/config/fields.json`](../src/config/fields.json). Numeric text precision is retained while editing; invalid incomplete/nonfinite numeric entries block Run rather than quietly using a default.
 
 ### 9.3 Household draft and independent 50-payment control
 
@@ -883,7 +884,7 @@ The [verification folder](../verification/README.md) keeps the original 80-case 
 
 - `retire-canonical-v1`: recursively sorted ordinal UTF-16 object keys, preserved array/string order, finite JSON numbers, omitted undefined object leaves, rejected undefined array elements; SHA-256 of unindented UTF-8 canonical bytes.
 - `retire-rng-v1` / `retire-draws-v4`: stable bootstrap/CPI/FX/medical-occurrence/spend-flex streams over T, no mortality or property stream. Switches or financial decisions do not change draw consumption; property IDs and path prefixes are stable.
-- `retire-model-v6`: everyone alive to the younger (or single) Max age, three fixed accounts with derived ownership, non-citizens taxed as NRAs, single-source Budget medical with optional flexible spending, continuing always-additional care, pension/annuity income, no CNY cash, direct historical rows plus the explicit outlook shift, and nonpositive-net-worth stopping. The manifest records lifetime and stopping policies.
+- `retire-model-v7`: everyone alive to the younger (or single) Max age, fixed accounts with one owner per retirement account and type-by-type proportional withdrawals, a brokerage share that applies only across different tax statuses, three-way property ownership, non-citizens taxed as NRAs, single-source Budget medical with optional flexible spending, continuing always-additional care, pension/annuity income, no CNY cash, direct historical rows plus the explicit outlook shift, and nonpositive-net-worth stopping. The manifest records lifetime and stopping policies.
 - `retire-results-v2`: 33 retained core ledger fields, five chart buffer fields and 17 Float64/5 Int32/3 Uint8 scalar fields (159 summary bytes/path). Former alive-flag, planned-spend, CNY-cash, estate/death/SS/state-tax/payment-credit slots are removed; `spend_mult` records the flexible-spending multiplier. `retire-ledger-report-v1` adds five replay/CSV fields.
 - N=20,000/T=52 retains exactly 23,980,000 bytes; the shipped N=5,000/T=70 sample retains 7,795,000 bytes. The explicit performance fixture uses T=52. The 512 MiB preflight budgets modeled allocations/reserve, not OS browser RSS.
 - The 55 original numeric answers stay frozen; the independent recalculation script is in git history. `npm test` applies 16 numeric cases, retires 39 obsolete cases and explicitly excludes the original deposit-rate and FX-stress subfields from `MARKET-TIMING`. Current units/browser tests cover replacement requirements without rewriting golden answers.
@@ -972,7 +973,7 @@ Defaults, N = 20,000, T = 40, fixed seed. Reproduce §4's provisional references
 - **Configuration/UI:** local UTF-8 upload/export/re-upload, strict unknown/finite/integer errors, missing/unsupported actual fields, random seed endpoints, all current fields, conditional care/flex/pension controls, Easy/Power guided setup, English/Chinese switching and Markets/Inflation/FX grouping. Typed `0.003` survives editing/export/run; external loads synchronize numbers. Retired Cash CNY rate/floor fields are rejected.
 - **Fixed horizon:** different ages/seeds produce at most T rows, everyone alive throughout; solvent paths end at the younger (or single) Max age and exhausted paths stop earlier; the older can exceed it. Removed death/estate fields never reappear in current exports.
 - **Medical:** RMB212,000 ordinary + RMB38,000 aggregate health once; combined price/age growth; shocks always additional; care starts at the earliest-born person's start age, continues through the horizon, is funded/shown in Medical and always enters additional consumption rather than included consumption.
-- **Accounts/tax:** average basis/reinvestment/rebalance, derived ownership, access/RMD/FX journals, pension income with NRA/China treatment, long-term loss/carryover cases, early penalties, same-year tax payment and China credit provenance.
+- **Accounts/tax:** average basis/reinvestment/rebalance, user-set ownership with per-owner access and the older-layout migration, access/RMD/FX journals, pension income with NRA/China treatment, long-term loss/carryover cases, early penalties, same-year tax payment and China credit provenance.
 - **Property:** mortgage/depreciation/rental cash, feasible sales with no withholding, sale failure, last-resort order and hold/no-last-resort-sale. No inheritance or basis step-up event exists.
 - **Engine:** test-only full 50-row PV/FX controls, early zero/negative net-worth stops (including empty initial portfolios), accessible-asset shortfalls with positive property equity, same-year final taxes and a sub-dollar leftover paid the next year. Literal controls (final-year heirs 491,382.02 and citizen sale 240,000 − 7,582.5 = 232,417.5) use bundled reference rates with no overrides and no withholding.
 - **Workers/results:** seeded prefix/schedule/property-ID reproducibility, real transfers, Float64 Type 7 KPIs/comparison, stable ranking, whole-N funded cohorts, solver bisection, full-precision replay/38-column CSV with integer money display, cancellation/stale messages and whole-job factor failure.
@@ -1002,7 +1003,7 @@ Ordinary Chromium child-process launch and WebKit currently fail before app load
 | All securities gains long-term; average basis | Short-term/lot/wash-sale modeling is deferred; all property gains use LTCG rates (no §1250 bucket) |
 | Unchanged observed US history / Gaussian China CPI and FX | All configurations use historical returns, without a 3% target, plus an optional explicit outlook shift; China/FX source histories supply calibration references; invalid factors fail whole runs |
 | Every non-citizen, including a green-card holder, is taxed as an NRA for now | Real-world green-card holders are US tax residents; the resident-alien/treaty-residency branch remains unimplemented |
-| Derived account ownership; brokerage basis equals balance at start | No per-account owner/share/basis inputs; embedded starting gains are not modeled |
+| Fixed account layout; brokerage basis equals balance at start | Retirement accounts have one owner each and draw in proportion within a type; the liquid share applies only across different tax statuses; no basis inputs, so embedded starting gains are not modeled |
 | Optional flexible spending keyed to the prior year's nominal portfolio return | Guardrails only; medical, shocks, care and one-time costs never flex |
 | Pension/annuity is ordinary US income, never taxed by China | Flat NRA `own_pension` rate (0) for nonresidents; no survivor or lump-sum options |
 | Social Security excluded | No benefits, inputs, earnings-history/claim optimizer or survivor entitlement |
