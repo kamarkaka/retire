@@ -58,6 +58,23 @@ export function withHouseholdSize(
   if (!twoPeople) for (const p of next.properties ?? []) p.share_A = 1;
   return next;
 }
+// The guided setups' starting investment mix.
+export const GUIDE_MIX = { us_stocks: 0.6, us_bonds: 0.3, usd_cash: 0.1 };
+// Power-mode starting points, filled only where the draft is silent so given
+// answers survive: the guide mix in every account, late-life care on at 5,000
+// a month, pensions without COLA and no last-resort property sale. Saved
+// files keep the schema defaults.
+export function withGuideDefaults(draft: DraftScenario): DraftScenario {
+  const next = structuredClone(draft);
+  for (const a of next.accounts ?? []) a.allocation ??= { ...GUIDE_MIX };
+  const care = ((next.medical ??= {}).late_life_care ??= {});
+  care.enabled ??= true;
+  care.monthly ??= 5000;
+  (next.withdrawals ??= {}).last_resort_property_sale ??= false;
+  for (const p of [next.people?.A, next.people?.B])
+    if (p) (p.pension ??= {}).cola ??= false;
+  return next;
+}
 export function createEmptyDraft(): DraftScenario {
   return {
     schema_version: 1,

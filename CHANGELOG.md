@@ -6,8 +6,13 @@ adds an entry here, newest first.
 
 ## Unreleased
 
-Ownership is now set by the user. Saved configs keep loading, and results
-for spouses of the same age are unchanged.
+(nothing yet)
+
+## 0.8.0 — 2026-11-01
+
+Ownership is now set by the user, plus Power-mode starting values
+(`linux/amd64`). Saved configs keep loading, and results for spouses of
+the same age are unchanged.
 
 - Each person has their own after-tax and pre-tax retirement accounts: a
   two-person plan now holds five accounts (one-person plans keep three).
@@ -22,6 +27,10 @@ for spouses of the same age are unchanged.
 - Each property belongs to Person A, Person B or both evenly.
 - Older two-person files load with each shared retirement account split
   evenly between A and B. Run manifests report `retire-model-v7`.
+- Power-mode guided setup starts every account at 60% stocks, 30% bonds
+  and 10% cash (as Easy mode does), with late-life care on at 5,000 a
+  month, pensions without COLA and the last-resort property sale off.
+  Saved configs that leave these out load as before.
 
 ## 0.7.1 — 2026-10-31
 

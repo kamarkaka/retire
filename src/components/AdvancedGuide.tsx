@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { DraftScenario } from '../model/types';
 import { fieldTree } from '../config/schema';
 import { validateScenario } from '../config/config';
+import { withGuideDefaults } from '../config/constructors';
 import { references as bundledReferences } from '../reference/bundle';
 import { scenarioSummary } from '../model/preview';
 import {
@@ -148,7 +149,11 @@ export default function AdvancedGuide({
                   <div className="people-editor">
                     <PeopleEditor draft={draft} onChange={onChange} />
                   </div>
-                  <PersonCountControl draft={draft} onChange={onChange} />
+                  {/* A Person B added here also starts without COLA. */}
+                  <PersonCountControl
+                    draft={draft}
+                    onChange={(d) => onChange(withGuideDefaults(d))}
+                  />
                 </>
               )}
               {step === 1 && (

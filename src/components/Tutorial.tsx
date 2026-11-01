@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { DraftScenario } from '../model/types';
 import { liquidShareApplies } from '../config/config';
-import { withHouseholdSize } from '../config/constructors';
+import { GUIDE_MIX, withHouseholdSize } from '../config/constructors';
 import NumberInput from './NumberInput';
 import { useI18n } from '../i18n/context';
 import { enumLabel } from '../i18n/core';
@@ -15,7 +15,6 @@ const STEP_KEYS = [
   'tutorial.step.horizon',
   'tutorial.step.done',
 ] as const;
-const MIX = { us_stocks: 0.6, us_bonds: 0.3, usd_cash: 0.1 };
 const currentYear = new Date().getFullYear();
 
 function assign(
@@ -115,7 +114,7 @@ export default function Tutorial({
         name: 'brokerage',
         type: 'brokerage',
         balance,
-        allocation: { ...MIX },
+        allocation: { ...GUIDE_MIX },
       }),
     );
   const setRetirement = (
@@ -129,7 +128,7 @@ export default function Tutorial({
         type: kind,
         owner,
         balance: amount,
-        allocation: { ...MIX },
+        allocation: { ...GUIDE_MIX },
         ...(kind === 'pre_tax' ? { rule_of_55: false } : {}),
       }),
     );

@@ -7,6 +7,7 @@ import type {
 import {
   createExampleDraft,
   createEmptyDraft,
+  withGuideDefaults,
   withHouseholdSize,
 } from './config/constructors';
 import {
@@ -187,7 +188,7 @@ export default function App() {
       setTutorial(true);
     } else {
       setAdvancedStep(0);
-      setAdvancedDraft(freshBlankDraft());
+      setAdvancedDraft(withGuideDefaults(freshBlankDraft()));
       setAdvanced(true);
     }
   };

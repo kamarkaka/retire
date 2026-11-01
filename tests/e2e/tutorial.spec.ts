@@ -846,8 +846,8 @@ test('M02 M10: power-mode guided setup walks every section to a runnable config'
   await expect(shockProb).toHaveCSS('color', 'rgb(113, 128, 119)');
   await dialog.getByLabel('medical.shock_enabled', { exact: true }).check();
   await expect(shockProb).toBeEnabled();
-  // Care enable has its own row; the care inputs below it stay visible but
-  // start greyed and disabled until care is enabled.
+  // Care enable has its own row; the guide starts care on, and unchecking
+  // greys and disables the care inputs below it until it is re-checked.
   expect(medicalBoxes[6]!.y).toBeGreaterThan(medicalBoxes[5]!.y);
   expect(medicalBoxes[6]!.x).toBeCloseTo(medicalBoxes[0]!.x, 0);
   expect(medicalBoxes[7]!.y).toBeGreaterThan(medicalBoxes[6]!.y);
@@ -855,11 +855,14 @@ test('M02 M10: power-mode guided setup walks every section to a runnable config'
   const careMonthly = dialog.getByLabel('medical.late_life_care.monthly', {
     exact: true,
   });
+  const careEnabled = dialog.getByLabel('medical.late_life_care.enabled', {
+    exact: true,
+  });
+  await expect(careMonthly).toBeEnabled();
+  await careEnabled.uncheck();
   await expect(careMonthly).toBeDisabled();
   await expect(careMonthly).toHaveCSS('color', 'rgb(113, 128, 119)');
-  await dialog
-    .getByLabel('medical.late_life_care.enabled', { exact: true })
-    .check();
+  await careEnabled.check();
   await expect(careMonthly).toBeEnabled();
   await dialog
     .getByLabel('budget.included_health', { exact: true })
@@ -929,25 +932,14 @@ test('M02 M10: power-mode guided setup walks every section to a runnable config'
   await dialog
     .getByLabel('accounts[2].balance', { exact: true })
     .fill('900000');
-  for (let i = 0; i < 3; i++) {
-    await dialog
-      .getByLabel(`accounts[${i}].allocation.us_stocks`, { exact: true })
-      .fill('0.6');
-    await dialog
-      .getByLabel(`accounts[${i}].allocation.us_bonds`, { exact: true })
-      .fill('0.3');
-    await dialog
-      .getByLabel(`accounts[${i}].allocation.usd_cash`, { exact: true })
-      .fill('0.1');
-  }
   await next();
   await expect(
     dialog.getByText('Step 5 of 9: Properties', { exact: true }),
   ).toBeVisible();
-  // Last-resort sale is on by default.
+  // The guide starts with the last-resort sale off.
   await expect(
     dialog.getByLabel('withdrawals.last_resort_property_sale', { exact: true }),
-  ).toBeChecked();
+  ).not.toBeChecked();
   await dialog
     .getByRole('button', { name: 'Add properties', exact: true })
     .click();
@@ -1439,7 +1431,7 @@ test('M02 M10: power-mode Steps 2-8 share Step 1 one-row field styling', async (
   await assertStepFields();
 });
 
-test('M02 M10: power-mode fields show schema defaults as values', async ({
+test('M02 M10: power-mode fields show guide and schema defaults as values', async ({
   page,
 }) => {
   await page.goto('/');
@@ -1455,13 +1447,19 @@ test('M02 M10: power-mode fields show schema defaults as values', async ({
   await expect(
     dialog.getByText('Step 1 of 9: Household & people', { exact: true }),
   ).toBeVisible();
-  // Pension defaults: annual 0 in the field, Cola checked (default true).
+  // Pension defaults: annual 0 in the field; the guide starts COLA off,
+  // for a second person added here too.
   await expect(
     dialog.getByLabel('people.A.pension.annual', { exact: true }),
   ).toHaveValue('0');
   await expect(
     dialog.getByLabel('people.A.pension.cola', { exact: true }),
-  ).toBeChecked();
+  ).not.toBeChecked();
+  await dialog.getByRole('button', { name: 'Add a second person' }).click();
+  await expect(
+    dialog.getByLabel('people.B.pension.cola', { exact: true }),
+  ).not.toBeChecked();
+  await dialog.getByRole('button', { name: 'Remove second person' }).click();
   const next = () =>
     dialog.getByRole('button', { name: 'Next', exact: false }).click();
   await next();
@@ -1493,17 +1491,22 @@ test('M02 M10: power-mode fields show schema defaults as values', async ({
   await expect(
     dialog.getByLabel('medical.shock_enabled', { exact: true }),
   ).toBeChecked();
-  // Shock defaults on, so its fields are editable; care defaults off, so
-  // its inputs stay visible but greyed and disabled.
+  // Shock defaults on and the guide starts care on at 5,000 a month from
+  // age 85, so both groups' fields are editable.
   await expect(
     dialog.getByLabel('medical.shock_median', { exact: true }),
   ).toBeEnabled();
+  await expect(
+    dialog.getByLabel('medical.late_life_care.enabled', { exact: true }),
+  ).toBeChecked();
   const careStart = dialog.getByLabel('medical.late_life_care.start_age', {
     exact: true,
   });
   await expect(careStart).toHaveValue('85');
-  await expect(careStart).toBeDisabled();
-  await expect(careStart).toHaveCSS('color', 'rgb(113, 128, 119)');
+  await expect(careStart).toBeEnabled();
+  await expect(
+    dialog.getByLabel('medical.late_life_care.monthly', { exact: true }),
+  ).toHaveValue('5000');
   // Clearing a defaulted field leaves it blank while editing; blurring
   // restores the default value.
   await ageGrowth.fill('');
@@ -1517,6 +1520,16 @@ test('M02 M10: power-mode fields show schema defaults as values', async ({
   await expect(
     dialog.getByLabel('accounts[0].balance', { exact: true }),
   ).toHaveValue('');
+  // Every account starts with the guide's 60/30/10 mix.
+  for (let i = 0; i < 3; i++)
+    for (const [key, value] of [
+      ['us_stocks', '0.6'],
+      ['us_bonds', '0.3'],
+      ['usd_cash', '0.1'],
+    ])
+      await expect(
+        dialog.getByLabel(`accounts[${i}].allocation.${key}`, { exact: true }),
+      ).toHaveValue(value);
   await next();
   await next();
   await next();
@@ -1760,7 +1773,7 @@ test('M02 M10: power-mode modal stacks one input per row at 390px', async ({
     dialog.getByText('Step 3 of 9: Medical costs', { exact: true }),
   ).toBeVisible();
   // Step 3 stacks one input per row on mobile, with no foldable care
-  // section, and the care inputs visible but disabled until enabled.
+  // section; the guide starts care on, so its inputs are editable.
   await expect(dialog.locator('details')).toHaveCount(0);
   const step3 = await boxes([
     '[data-config-field="budget.included_health"]',
@@ -1778,7 +1791,7 @@ test('M02 M10: power-mode modal stacks one input per row at 390px', async ({
     expect(step3[i].y).toBeGreaterThan(step3[i - 1].y + step3[i - 1].height);
   await expect(
     dialog.getByLabel('medical.late_life_care.monthly', { exact: true }),
-  ).toBeDisabled();
+  ).toBeEnabled();
   await dialog.getByRole('button', { name: 'Next', exact: false }).click();
   await expect(
     dialog.getByText('Step 4 of 9: Accounts', { exact: true }),
