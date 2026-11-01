@@ -218,28 +218,47 @@ export function chinaTax(
     before_credit: dividend + interest + rent + pension + securities + property,
   };
 }
+// A US citizen living in China always keeps the six-year exemption on
+// foreign income, so China taxes only non-citizens.
 export function chinaApplies(s: ScenarioConfig, id: PersonId, t: number) {
-  return s.people.domicile === 'China';
+  return s.people.domicile === 'China' && s.people[id]?.us_citizen !== true;
+}
+// Two people with a US citizen may file one joint return, which taxes an NRA
+// spouse as a resident (the IRC §6013(g) election).
+export function filesJointly(s: ScenarioConfig) {
+  return s.people.B !== undefined && s.people.filing_status === 'mfj';
+}
+// Income China also taxes, measured as the US return counts it.
+export function chinaTaxedIncome(i: IncomeLedger) {
+  return (
+    i.interest_us +
+    i.dividends +
+    Math.max(0, i.cap_gain) +
+    Math.max(0, i.rental_net) +
+    Math.max(0, i.ordinary_property_gain) +
+    Math.max(0, i.ltcg_property)
+  );
+}
+// Gross income on a US return; a joint return splits its tax by each
+// person's share of it.
+export function grossIncome(i: IncomeLedger) {
+  return chinaTaxedIncome(i) + i.trad_own + i.pension;
 }
 export function applyCredit(preCredit: number, eligiblePaid: number) {
   const credit = Math.min(preCredit, Math.max(0, eligiblePaid));
   return { credit, due: preCredit - credit };
 }
 export function calculateUS(
-  s: ScenarioConfig,
-  id: PersonId,
-  year: number,
+  resident: boolean,
+  status: FilingStatus,
   index: number,
-  spouseAlive: boolean,
   income: IncomeLedger,
   priorLoss: number,
   suspended: number,
   tables: TaxTables,
 ) {
-  const p = s.people[id]!,
-    status = spouseAlive ? 'mfs' : 'single';
   const capital = capitalNet(
-    p.us_income_tax_status === 'resident' ? income.cap_gain : 0,
+    resident ? income.cap_gain : 0,
     income.ltcg_property,
     priorLoss,
     tables.us.cap_loss_limit[status],
@@ -274,7 +293,7 @@ export function calculateUS(
       income.passive_released -
       capital.ordinary_loss_deduction,
   );
-  if (p.us_income_tax_status === 'resident') {
+  if (resident) {
     const i: ResidentTaxInput = {
       filing_status: status,
       price_index: index,

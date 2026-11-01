@@ -575,6 +575,107 @@ test('M10: asset and spending solvers return monotone target answers', async ({
       expect(spending[i]!).toBeLessThanOrEqual(spending[i - 1]!);
   expect(spending.some((v) => v !== null && v < 2600000)).toBe(true);
 });
+test('M10: attribution card compares liquid shares under both filing options', async ({
+  page,
+}) => {
+  test.setTimeout(300000);
+  // A US citizen and an NRA living in China: the NRA pays China tax on their
+  // share, so who holds the liquid assets matters and the card appears.
+  const d = createControlDraft();
+  d.simulation!.n_paths = 2000;
+  d.simulation!.max_age = 95;
+  d.people!.domicile = 'China';
+  d.budget!.annual = 170000;
+  await page.goto('/');
+  await uploadDraft(page, d);
+  await complete(page, 2000);
+  await page.getByRole('button', { name: 'Results', exact: true }).click();
+  const card = page.getByTestId('attribution'),
+    cell = (share: string, filing: string) =>
+      card.locator(`tr[data-share="${share}"] td[data-filing="${filing}"]`),
+    shares = ['0', '0.25', '0.5', '0.75', '1'];
+  // The main run fills the user's own setting: A holds 50%, separate returns.
+  await expect(cell('0.5', 'mfs')).toHaveText(/^\d+\.\d%$/);
+  await expect(cell('1', 'mfj')).toHaveText('—');
+  // Cancel stops mid-way and leaves the untested settings blank.
+  await card
+    .getByRole('button', { name: 'Compare shares', exact: true })
+    .click();
+  await expect(card.getByText(/^Run 1 of 9/)).toBeVisible();
+  await card.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(
+    card.getByRole('button', { name: 'Compare shares', exact: true }),
+  ).toBeVisible();
+  await expect(cell('1', 'mfj')).toHaveText('—');
+  await expect(card.getByRole('img')).toHaveCount(0);
+  // A full comparison fills every setting, draws the chart and names the best.
+  await card
+    .getByRole('button', { name: 'Compare shares', exact: true })
+    .click();
+  await expect(card.getByRole('img')).toBeVisible({ timeout: 240000 });
+  for (const share of shares)
+    for (const filing of ['mfs', 'mfj'])
+      await expect(cell(share, filing)).toHaveText(/^\d+\.\d%$/);
+  await expect(
+    card.getByText(/^(Best tested|Your setting is the best tested)/),
+  ).toBeVisible();
+  // On a joint return US tax ignores ownership and the citizen owes China
+  // nothing, so moving liquid assets to A never lowers success.
+  const rate = async (share: string) =>
+    Number((await cell(share, 'mfj').textContent())!.replace('%', ''));
+  for (let i = 1; i < shares.length; i++)
+    expect(await rate(shares[i])).toBeGreaterThanOrEqual(
+      await rate(shares[i - 1]),
+    );
+  // Two citizens have the same tax status, so there is no card.
+  const citizens = structuredClone(d);
+  citizens.people!.B!.us_citizen = true;
+  delete citizens.people!.B!.us_income_tax_status;
+  citizens.simulation!.n_paths = 10;
+  await page.goto('/');
+  await uploadDraft(page, citizens);
+  await complete(page, 10);
+  await page.getByRole('button', { name: 'Results', exact: true }).click();
+  await expect(page.getByTestId('success-probability')).toBeVisible();
+  await expect(page.getByTestId('attribution')).toHaveCount(0);
+});
+test('M10: a joint return shows one US tax table and China tax only for the NRA', async ({
+  page,
+}) => {
+  const d = createControlDraft();
+  d.simulation!.n_paths = 1;
+  d.simulation!.max_age = 45;
+  d.people!.domicile = 'China';
+  d.people!.filing_status = 'mfj';
+  await page.goto('/');
+  await uploadDraft(page, d);
+  await complete(page, 1);
+  await page.getByRole('button', { name: 'Year ledger', exact: true }).click();
+  await page
+    .getByRole('table', { name: 'Year ledger', exact: true })
+    .locator('tbody tr')
+    .first()
+    .click();
+  const modal = page.getByTestId('year-modal');
+  // One joint AGI table and one joint tax table replace the per-person ones.
+  await expect(
+    modal.getByRole('heading', { name: 'Joint return (MFJ)', exact: true }),
+  ).toHaveCount(2);
+  await expect(modal.getByText('Person A · US tax resident')).toHaveCount(0);
+  // US citizen A keeps the six-year exemption; only NRA B owes China tax.
+  await expect(
+    modal.getByRole('heading', {
+      name: 'China income tax (CNY) · Person B',
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    modal.getByRole('heading', {
+      name: 'China income tax (CNY) · Person A',
+      exact: true,
+    }),
+  ).toHaveCount(0);
+});
 test('M02 M06: invalid upload preserves draft and actual missing inputs block any configuration', async ({
   page,
 }) => {
@@ -654,9 +755,11 @@ test('M06 M08: shipped example and a property-sale/securities-loss case complete
   const first = JSON.parse(
     (await page.getByTestId('year-provenance').textContent())!,
   );
-  expect(first.income.A.cap_gain).toBeCloseTo(7573.6949043351515, 6);
+  // US citizen A owes China nothing (six-year exemption), so less is sold to
+  // pay tax and less gain is realized than under the old every-member rule.
+  expect(first.income.A.cap_gain).toBeCloseTo(6671.09206103935, 6);
   expect(first.income.A.ltcg_property).toBe(198000);
-  expect(first.tax_detail.A.lt_gain).toBeCloseTo(205573.69490433516, 6);
+  expect(first.tax_detail.A.lt_gain).toBeCloseTo(198000 + 6671.09206103935, 6);
   expect(first.tax_detail.A.carry).toBe(0);
   const csv = await saveDownload(
     page,

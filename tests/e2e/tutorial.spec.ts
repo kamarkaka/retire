@@ -87,8 +87,24 @@ test('M02 M10: question-based guided setup builds a runnable configuration in a 
   await expect(citizenB).not.toBeChecked();
   await birthYear.fill('19861');
   await expect(birthYear).toHaveValue('1986');
+  // Two non-citizens cannot file jointly, so the filing choice waits for a
+  // US citizen.
+  const filing = dialog.getByRole('group', {
+    name: 'US filing status',
+    exact: true,
+  });
+  await expect(filing).toHaveCount(0);
   await citizenA.check();
   await expect(citizenA).toBeChecked();
+  await expect(
+    filing.getByRole('button', {
+      name: 'Married filing separately (MFS)',
+      exact: true,
+    }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  await filing
+    .getByRole('button', { name: 'Married filing jointly (MFJ)', exact: true })
+    .click();
   await expect(dialog.locator('label.check-button').first()).toHaveCSS(
     'background-color',
     'rgb(232, 239, 227)',
@@ -100,7 +116,10 @@ test('M02 M10: question-based guided setup builds a runnable configuration in a 
   expect(citizenLabelBox).not.toBeNull();
   expect(citizenLabelBox!.width).toBeLessThan(200);
   expect(citizenLabelBox!.x).toBeGreaterThan(birthBox!.x + birthBox!.width);
-  const birthCenter = birthBox!.y + birthBox!.height / 2;
+  // The filing choice that appeared with A's citizenship grows the centered
+  // modal, so measure the birth-year row again.
+  const birthRow = (await birthYear.boundingBox())!,
+    birthCenter = birthRow.y + birthRow.height / 2;
   expect(birthCenter).toBeGreaterThanOrEqual(citizenLabelBox!.y);
   expect(birthCenter).toBeLessThanOrEqual(
     citizenLabelBox!.y + citizenLabelBox!.height,
@@ -388,6 +407,7 @@ test('M02 M10: question-based guided setup builds a runnable configuration in a 
     expect(parsed.value.people!.domicile).toBe('China');
     expect(parsed.value.people!.A!.us_income_tax_status).toBe('resident');
     expect(parsed.value.people!.B!.us_income_tax_status).toBe('nonresident');
+    expect(parsed.value.people!.filing_status).toBe('mfj');
     expect(
       parsed.value.accounts!.map((a) => [
         a.name,

@@ -311,9 +311,11 @@ test('M08 M09 M10: native worker stops at zero net assets and ledger/CSV contain
   expect(manifest.scientific.stopping_policy).toBe(
     'younger-max-age-or-nonpositive-net-worth',
   );
+  // US citizen A owes China nothing (six-year exemption); only NRA B's half
+  // of the interest pays China tax.
   expect(manifest.aggregate.nominal_bands).toEqual([
-    272180, 272180, 272180, 23768.087890625, 23768.087890625, 23768.087890625,
-    0, 0, 0, 0, 0, 0,
+    274952.5, 274952.5, 274952.5, 26962.423828125, 26962.423828125,
+    26962.423828125, 0, 0, 0, 0, 0, 0,
   ]);
   await page.getByRole('button', { name: 'Year ledger', exact: true }).click();
   await expect(

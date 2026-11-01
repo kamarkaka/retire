@@ -28,11 +28,21 @@
         201775,
         256225,
         384350
+      ],
+      "mfj": [
+        0,
+        24800,
+        100800,
+        211400,
+        403550,
+        512450,
+        768700
       ]
     },
     "std_deduction": {
       "single": 16100,
-      "mfs": 16100
+      "mfs": 16100,
+      "mfj": 32200
     },
     "ltcg_rates": [
       0,
@@ -41,20 +51,24 @@
     ],
     "ltcg_0_top": {
       "single": 49450,
-      "mfs": 49450
+      "mfs": 49450,
+      "mfj": 98900
     },
     "ltcg_15_top": {
       "single": 545500,
-      "mfs": 306850
+      "mfs": 306850,
+      "mfj": 613700
     },
     "cap_loss_limit": {
       "single": 3000,
-      "mfs": 1500
+      "mfs": 1500,
+      "mfj": 3000
     },
     "niit_rate": 0.038,
     "niit_threshold": {
       "single": 200000,
-      "mfs": 125000
+      "mfs": 125000,
+      "mfj": 250000
     },
     "passive_allowance": 25000,
     "passive_phaseout": [

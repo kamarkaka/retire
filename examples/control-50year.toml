@@ -106,6 +106,7 @@ start_age = 85
 
 [people]
 domicile = "China"
+filing_status = "mfs"
 
 [people.A]
 birth_year = 1986

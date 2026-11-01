@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { DraftScenario } from '../model/types';
-import { liquidShareApplies } from '../config/config';
+import { canFileJointly, liquidShareApplies } from '../config/config';
 import { GUIDE_MIX, withHouseholdSize } from '../config/constructors';
 import NumberInput from './NumberInput';
 import { useI18n } from '../i18n/context';
@@ -105,9 +105,16 @@ export default function Tutorial({
   };
   // Person B brings or takes away B's retirement accounts.
   const setSize = (n: number) => onChange(withHouseholdSize(draft, n === 2));
-  const setCitizen = (id: 'A' | 'B', citizen: boolean) =>
-    // Tax status is derived from citizenship during normalization.
-    onChange(assign(draft, ['people', id, 'us_citizen'], citizen));
+  const setCitizen = (id: 'A' | 'B', citizen: boolean) => {
+    // Tax status is derived from citizenship during normalization; two
+    // non-citizens cannot file jointly.
+    const next = assign(draft, ['people', id, 'us_citizen'], citizen);
+    onChange(
+      canFileJointly(next)
+        ? next
+        : assign(next, ['people', 'filing_status'], undefined),
+    );
+  };
   const setBalance = (balance: number | undefined) =>
     onChange(
       upsertAccount(draft, {
@@ -353,6 +360,23 @@ export default function Tutorial({
                   size === 1 ? t('tutorial.you') : t('tutorial.personA'),
                 )}
                 {size === 2 && person('B', t('tutorial.personB'))}
+                {canFileJointly(draft) && (
+                  <>
+                    <p>{t('tutorial.q1filing')}</p>
+                    <Toggle
+                      label={t('tutorial.filing')}
+                      options={['mfs', 'mfj'].map((v) => ({
+                        value: v,
+                        label: enumLabel(lang, v, v),
+                      }))}
+                      value={draft.people?.filing_status ?? 'mfs'}
+                      onPick={(v) =>
+                        onChange(assign(draft, ['people', 'filing_status'], v))
+                      }
+                    />
+                    <p className="muted">{t('tutorial.filingNote')}</p>
+                  </>
+                )}
               </>
             )}
             {step === 2 && (

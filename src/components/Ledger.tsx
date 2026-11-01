@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { startReplay, type CompletedRun } from '../workers/pool';
 import type { DetailedReplay } from '../model/engine';
-import type { PersonId } from '../model/types';
+import type { IncomeLedger, PersonId, ScenarioConfig } from '../model/types';
+import { chinaApplies, filesJointly } from '../model/tax';
+import { combinedIncome } from '../model/accounts';
 import { ledgerValue } from '../model/ledger-report';
 import { downloadLocal, ledgerCsv, plainData } from '../config/downloads';
 import { number } from './format';
@@ -12,6 +14,7 @@ function selectedFieldsFor(
   usDomicile: boolean,
   twoPeople: boolean,
   flexEnabled: boolean,
+  chinaTaxed: boolean,
 ): string[] {
   return [
     'year',
@@ -24,7 +27,7 @@ function selectedFieldsFor(
     'annual_investment_return',
     ...(usDomicile ? [] : ['fx']),
     ...(twoPeople ? ['tax_us_total'] : ['tax_us_A']),
-    ...(usDomicile ? [] : [twoPeople ? 'tax_cn_total' : 'tax_cn_A']),
+    ...(chinaTaxed ? [twoPeople ? 'tax_cn_total' : 'tax_cn_A'] : []),
     'net_worth_usd_real',
   ];
 }
@@ -108,17 +111,38 @@ function YearModal({
   const detail = replay.years[ti],
     scenario = run.request.scenario,
     members: PersonId[] = scenario.people.B ? ['A', 'B'] : ['A'],
-    china = scenario.people.domicile === 'China';
+    taxed = members.filter((id) =>
+      chinaApplies(scenario as ScenarioConfig, id, ti),
+    );
   const isResident = (id: PersonId) =>
-      scenario.people[id]!.us_income_tax_status === 'resident',
-    residents = members.filter(isResident);
+    scenario.people[id]!.us_income_tax_status === 'resident';
+  // A joint return has one AGI and one tax table; separate returns have one
+  // per person.
+  const usReturns: {
+    id?: PersonId;
+    d: Record<string, unknown>;
+    income: IncomeLedger;
+    resident: boolean;
+  }[] = filesJointly(scenario as ScenarioConfig)
+    ? [
+        {
+          d: (detail.tax_detail.joint ?? {}) as Record<string, unknown>,
+          income: combinedIncome(detail.income.A, detail.income.B),
+          resident: true,
+        },
+      ]
+    : members.map((id) => ({
+        id,
+        d: (detail.tax_detail[id] ?? {}) as Record<string, unknown>,
+        income: detail.income[id],
+        resident: isResident(id),
+      }));
+  const residents = usReturns.filter((r) => r.resident);
   // Per-resident AGI parts. rentalOther is the ordinary-income residual:
   // rental received after passive limits plus property gains minus released
   // amounts, which the engine does not retain separately.
-  const agiParts = (id: PersonId) => {
-    const d = (detail.tax_detail[id] ?? {}) as Record<string, unknown>,
-      income = detail.income[id],
-      interest = income.interest_us,
+  const agiParts = (d: Record<string, unknown>, income: IncomeLedger) => {
+    const interest = income.interest_us,
       pensions = income.trad_own,
       pensionIncome = income.pension,
       qd = income.dividends,
@@ -259,7 +283,7 @@ function YearModal({
         {residents.length > 0 && (
           <>
             <h3>{t('modal.agiTitle')}</h3>
-            {residents.map((id) => {
+            {residents.map(({ id, d, income }) => {
               const {
                 interest,
                 pensions,
@@ -269,10 +293,12 @@ function YearModal({
                 lossDed,
                 agi,
                 rentalOther,
-              } = agiParts(id);
+              } = agiParts(d, income);
               return (
-                <div key={id}>
-                  <h4>{t('modal.person', { id })}</h4>
+                <div key={id ?? 'joint'}>
+                  <h4>
+                    {id ? t('modal.person', { id }) : t('modal.jointReturn')}
+                  </h4>
                   <table>
                     <tbody>
                       <tr>
@@ -319,24 +345,20 @@ function YearModal({
           </>
         )}
         <h3>{t('modal.usTax')}</h3>
-        {members.map((id) => {
-          const status = scenario.people[id]!.us_income_tax_status,
-            d = (detail.tax_detail[id] ?? {}) as Record<string, unknown>,
-            income = detail.income[id],
-            ownPension = income.trad_own + income.pension,
+        {usReturns.map(({ id, d, income, resident }) => {
+          const ownPension = income.trad_own + income.pension,
             pensionShare = (base: number) =>
               ownPension > 0 ? (num(d.pension_tax) * base) / ownPension : 0;
           return (
-            <div key={id}>
+            <div key={id ?? 'joint'}>
               <h4>
-                {t('modal.person', { id })} ·{' '}
-                {t(
-                  status === 'resident'
-                    ? 'modal.resident'
-                    : 'modal.nonresident',
-                )}
+                {id
+                  ? `${t('modal.person', { id })} · ${t(
+                      resident ? 'modal.resident' : 'modal.nonresident',
+                    )}`
+                  : t('modal.jointReturn')}
               </h4>
-              {status === 'resident' ? (
+              {resident ? (
                 <table>
                   <tbody>
                     <tr>
@@ -460,93 +482,92 @@ function YearModal({
             </div>
           );
         })}
-        {china &&
-          members.map((id) => {
-            const raw = (detail.tax_detail[`${id}_china`] ?? {}) as Record<
-                string,
-                unknown
-              >,
-              income = detail.income[id],
-              due = ledgerValue(replay, ti, `tax_cn_${id}`),
-              before = num(raw.before_credit);
-            return (
-              <div key={id}>
-                <h3>
-                  {t('modal.cnTax')} · {t('modal.person', { id })}
-                </h3>
-                <table>
-                  <thead>
-                    <tr>
-                      <th></th>
-                      <th>{t('modal.base')}</th>
-                      <th>{t('modal.rate')}</th>
-                      <th>{t('modal.tax')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(
+        {taxed.map((id) => {
+          const raw = (detail.tax_detail[`${id}_china`] ?? {}) as Record<
+              string,
+              unknown
+            >,
+            income = detail.income[id],
+            due = ledgerValue(replay, ti, `tax_cn_${id}`),
+            before = num(raw.before_credit);
+          return (
+            <div key={id}>
+              <h3>
+                {t('modal.cnTax')} · {t('modal.person', { id })}
+              </h3>
+              <table>
+                <thead>
+                  <tr>
+                    <th></th>
+                    <th>{t('modal.base')}</th>
+                    <th>{t('modal.rate')}</th>
+                    <th>{t('modal.tax')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(
+                    [
                       [
-                        [
-                          'modal.dividends',
-                          income.dividends * fxOpen,
-                          num(raw.dividend_tax),
-                        ],
-                        [
-                          'modal.interest',
-                          income.interest_us * fxOpen,
-                          num(raw.interest_tax),
-                        ],
-                        [
-                          'modal.rent',
-                          income.rent_gross * fxOpen,
-                          num(raw.rent_tax),
-                        ],
-                        [
-                          'modal.securities',
-                          Math.max(0, income.cap_gain) * fxOpen,
-                          num(raw.securities_tax),
-                        ],
-                        [
-                          'modal.property',
-                          Math.max(0, income.property_gain_cny),
-                          num(raw.property_tax),
-                        ],
-                      ] as const
-                    ).map(([key, base, tax]) => (
-                      <tr key={key}>
-                        <td>{t(key)}</td>
-                        <td>{money(base, intlLocale)}</td>
-                        <td>{pct(rate(tax, base))}</td>
-                        <td>{money(tax, intlLocale)}</td>
-                      </tr>
-                    ))}
-                    <tr>
-                      <td>{t('modal.beforeCredit')}</td>
-                      <td></td>
-                      <td></td>
-                      <td>{money(before, intlLocale)}</td>
+                        'modal.dividends',
+                        income.dividends * fxOpen,
+                        num(raw.dividend_tax),
+                      ],
+                      [
+                        'modal.interest',
+                        income.interest_us * fxOpen,
+                        num(raw.interest_tax),
+                      ],
+                      [
+                        'modal.rent',
+                        income.rent_gross * fxOpen,
+                        num(raw.rent_tax),
+                      ],
+                      [
+                        'modal.securities',
+                        Math.max(0, income.cap_gain) * fxOpen,
+                        num(raw.securities_tax),
+                      ],
+                      [
+                        'modal.property',
+                        Math.max(0, income.property_gain_cny),
+                        num(raw.property_tax),
+                      ],
+                    ] as const
+                  ).map(([key, base, tax]) => (
+                    <tr key={key}>
+                      <td>{t(key)}</td>
+                      <td>{money(base, intlLocale)}</td>
+                      <td>{pct(rate(tax, base))}</td>
+                      <td>{money(tax, intlLocale)}</td>
                     </tr>
-                    <tr>
-                      <td>{t('modal.credit')}</td>
-                      <td></td>
-                      <td></td>
-                      <td>{money(before - due, intlLocale)}</td>
-                    </tr>
-                    <tr>
-                      <td>
-                        <strong>{t('modal.due')}</strong>
-                      </td>
-                      <td></td>
-                      <td></td>
-                      <td>
-                        <strong>{money(due, intlLocale)}</strong>
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            );
-          })}
+                  ))}
+                  <tr>
+                    <td>{t('modal.beforeCredit')}</td>
+                    <td></td>
+                    <td></td>
+                    <td>{money(before, intlLocale)}</td>
+                  </tr>
+                  <tr>
+                    <td>{t('modal.credit')}</td>
+                    <td></td>
+                    <td></td>
+                    <td>{money(before - due, intlLocale)}</td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <strong>{t('modal.due')}</strong>
+                    </td>
+                    <td></td>
+                    <td></td>
+                    <td>
+                      <strong>{money(due, intlLocale)}</strong>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          );
+        })}
         <h3>{t('modal.walk')}</h3>
         <table>
           <tbody>
@@ -671,7 +692,13 @@ export default function Ledger({ run }: { run: CompletedRun }) {
   }, [run, path]);
   const usDomicile = run.request.scenario.people.domicile === 'US',
     twoPeople = run.request.scenario.people.B !== undefined,
-    flexEnabled = run.request.scenario.budget.flex_enabled === true;
+    flexEnabled = run.request.scenario.budget.flex_enabled === true,
+    // US citizens keep the six-year exemption, so China may tax nobody.
+    chinaTaxed = (['A', 'B'] as const).some(
+      (id) =>
+        run.request.scenario.people[id] &&
+        chinaApplies(run.request.scenario as ScenarioConfig, id, 0),
+    );
   const segKeys = ['worst', 'p10', 'median'] as const,
     segIndex = segKeys.findIndex(
       (k) => run.aggregate.representative_paths[k] === path,
@@ -705,7 +732,12 @@ export default function Ledger({ run }: { run: CompletedRun }) {
     for (const button of group.querySelectorAll('button')) ro.observe(button);
     return () => ro.disconnect();
   });
-  const fields = selectedFieldsFor(usDomicile, twoPeople, flexEnabled),
+  const fields = selectedFieldsFor(
+      usDomicile,
+      twoPeople,
+      flexEnabled,
+      chinaTaxed,
+    ),
     detail = replay?.years[selected],
     rows = replay?.years.length ?? 0;
   // Derived USD columns divide the CNY report by the year's opening FX.

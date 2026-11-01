@@ -16,6 +16,22 @@ use([
   LegendComponent,
   CanvasRenderer,
 ]);
+// Shared chart chrome: recessive axes and hairline grid.
+export const chartBase = {
+  grid: { left: 70, right: 24, top: 20, bottom: 45 },
+  tooltip: { trigger: 'axis' },
+  xAxis: {
+    type: 'category',
+    boundaryGap: false,
+    axisLine: { lineStyle: { color: '#c5ceca' } },
+    axisLabel: { color: '#697873' },
+  },
+  yAxis: {
+    type: 'value',
+    splitLine: { lineStyle: { color: '#e8eeea' } },
+    axisLabel: { color: '#697873' },
+  },
+};
 export default function Chart({
   option,
   label,

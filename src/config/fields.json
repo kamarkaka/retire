@@ -411,12 +411,30 @@
     "omission": "required; blank stays omitted and blocks Run",
     "default": null,
     "default_kind": "none",
-    "constraints": "One domicile country for the whole household; drives China-tax routing for every member.",
+    "constraints": "One domicile country for the whole household; with China, China taxes every non-US citizen.",
     "gates": [
       "H-STATUS",
       "L-CN-SIX-YEAR"
     ],
-    "description": "The household’s domicile for income-tax purposes: US or China. One country covers one or two people. China domicile brings modeled foreign investment and pension income into China tax from the first year. US domicile follows the configured six-year reset assumption for when China tax begins."
+    "description": "The household’s domicile for income-tax purposes: US or China. One country covers one or two people. With China, a non-US citizen’s investment income, rent and property gains are taxed in China from the first year, less a credit for US tax; a US citizen is assumed to keep the six-year exemption and owes China nothing. With US, no China tax applies."
+  },
+  {
+    "path": "people.filing_status",
+    "type": "enum mfs|mfj",
+    "unit": "classification",
+    "spec_section": "6.2",
+    "builder_section": "People",
+    "builder_control": "select",
+    "internal_path": "people.filing_status",
+    "serialize_path": "people.filing_status",
+    "omission": "optional; omitted means separate returns (MFS) for two people; not used for one person",
+    "default": "mfs",
+    "default_kind": "documented",
+    "constraints": "Joint (MFJ) needs two people, at least one a US citizen; two non-citizens cannot file jointly.",
+    "gates": [
+      "H-STATUS"
+    ],
+    "description": "How a two-person household files US income tax. Separate (MFS): a citizen files married filing separately and a non-citizen files as a nonresident alien (NRA). Joint (MFJ): one married-filing-jointly return on both people’s income, so a non-citizen spouse is taxed as a US resident (the election under IRC §6013(g); in real life it stays in force until revoked and cannot be made again after revoking). On a joint return, the non-citizen’s China credit is the joint income tax times their share of the return’s gross income that China also taxes."
   },
   {
     "path": "people.A.birth_year",

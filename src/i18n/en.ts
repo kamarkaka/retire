@@ -232,6 +232,10 @@ const enUI = {
   'tutorial.personBirth': 'Person {id} birth year',
   'tutorial.citizenship': 'Person {id} citizenship',
   'tutorial.citizen': 'US citizen',
+  'tutorial.q1filing': 'How does the household file US income tax?',
+  'tutorial.filing': 'US filing status',
+  'tutorial.filingNote':
+    'A joint return taxes a non-citizen spouse as a US resident. Separate returns tax a non-citizen as a nonresident alien (NRA).',
   'tutorial.q2': 'How much will the household spend in a typical year?',
   'tutorial.annualSpending': 'Annual spending',
   'tutorial.annualSpendingAria': 'Annual spending {ccy}',
@@ -345,6 +349,21 @@ const enUI = {
   'solver.queued': 'Waiting',
   'solver.error': 'Solver failed; please retry.',
   'solver.unachievable': 'Not achievable by spending cuts alone',
+  'attribution.title': 'Who should own the liquid assets?',
+  'attribution.hint':
+    'Results above use your setting: Person A holds {share} of the non-retirement liquid assets; US filing: {filing}. Compare shares reruns the same market paths at other shares under both filing options, so any difference comes from taxes alone.',
+  'attribution.compare': 'Compare shares',
+  'attribution.cancel': 'Cancel',
+  'attribution.running': 'Run {done} of {total}…',
+  'attribution.error': 'Comparison failed; please retry.',
+  'attribution.shareA': 'Person A’s share',
+  'attribution.axis': 'Person A’s share of liquid assets',
+  'attribution.chart':
+    'Success rate by Person A’s share of liquid assets, separate and joint returns',
+  'attribution.you': 'You',
+  'attribution.best':
+    'Best tested: Person A holds {share}; {filing}: {rate} success (yours: {mine}).',
+  'attribution.bestYours': 'Your setting is the best tested: {rate} success.',
   'chart.median': 'Median',
   'chart.p10': '10th',
   'chart.p90': '90th',
@@ -387,6 +406,7 @@ const enUI = {
   'modal.person': 'Person {id}',
   'modal.resident': 'US tax resident',
   'modal.nonresident': 'Nonresident alien',
+  'modal.jointReturn': 'Joint return (MFJ)',
   'modal.agi': 'Adjusted gross income',
   'modal.agiTitle': 'Adjusted gross income (USD)',
   'modal.rentalOther': 'Rental, property & passive (net)',
@@ -484,10 +504,10 @@ const enUI = {
     'FX is CNY per USD. Transactions use beginning-year FX with the configured spread. Real CNY return equals (1 + USD return) × ending FX / beginning FX / (1 + China inflation). PPP is an assumption linking relative inflation to FX.',
   'assumptions.taxTitle': 'Tax and supported classifications',
   'assumptions.taxBody':
-    'The model supports citizen/resident and noncitizen/nonresident. For now every non-US citizen, including a green-card holder, is taxed as a US nonresident alien (NRA); the resident-alien branch is not implemented. Tax stays simple: all-long-term netting with loss carryforward, property gains at LTCG rates, no state tax, and same-year payment with a same-year China credit. Section 1231 loss history and lookback ordering are removed.',
+    'The model supports citizen/resident and noncitizen/nonresident. For now every non-US citizen, including a green-card holder, is taxed as a US nonresident alien (NRA); the resident-alien branch is not implemented. Two people with a US citizen file separately (MFS, the default) or jointly (MFJ); a joint return taxes a non-citizen spouse as a resident. Living in China, a US citizen keeps the six-year exemption and owes China nothing; a non-citizen pays China tax less a same-year credit for US tax, which on a joint return is the joint income tax times their share of its gross income that China also taxes. Tax stays simple: all-long-term netting with loss carryforward, property gains at LTCG rates, no state tax, and same-year payment. Section 1231 loss history and lookback ordering are removed.',
   'assumptions.pensionTitle': 'Pension and annuity income',
   'assumptions.pensionBody':
-    'Each person can receive a yearly pension or annuity from a start age, optionally rising with US inflation. It arrives as spendable USD cash, is taxed as ordinary US income (flat NRA rate for nonresidents), and is never taxed by China. Payments run every year through the planning horizon.',
+    'Each person can receive a yearly pension or annuity from a start age, optionally rising with US inflation. It arrives as spendable USD cash, is taxed as ordinary US income (a flat NRA rate for a non-citizen filing separately), and is never taxed by China. Payments run every year through the planning horizon.',
   'assumptions.flexTitle': 'Flexible spending',
   'assumptions.flexBody':
     'When enabled, the non-medical budget flexes with the prior year’s portfolio return: up years draw a random raise up to the raise limit, down years a random cut up to the cut limit, so good years never under-spend and bad years never over-spend. Medical spending, shocks, care and one-time costs never flex. The yearly multiplier is shown in the ledger.',

@@ -8,6 +8,33 @@ adds an entry here, newest first.
 
 (nothing yet)
 
+## 0.9.0 — 2026-11-01
+
+A US filing choice for couples, China's six-year exemption for US citizens,
+and an attribution comparison card (`linux/amd64`). Saved configs keep
+loading; results change for households living in China that include a US
+citizen.
+
+- Two people with a US citizen choose separate (MFS, the default) or joint
+  (MFJ) US returns on the People screen and in both guided setups. A joint
+  return is one married-filing-jointly return on both people's income and
+  taxes a non-citizen spouse as a US resident; two non-citizens cannot file
+  jointly. The year detail shows one joint table, and the ledger splits a
+  joint bill by each person's share of its gross income.
+- A US citizen living in China now keeps the six-year exemption and owes
+  China nothing; only non-citizens pay China tax, less a credit for US tax.
+  On a joint return that credit is the joint income tax times their share
+  of the return's gross income that China also taxes. The China tax column
+  is hidden when nobody owes it.
+- For a citizen + NRA household, a Results card compares the success rate
+  at Person A's liquid share of 0–100% under both filing options, rerun on
+  the same market paths; the main results keep your setting.
+- 2026 MFJ tax figures are added from training knowledge and still need
+  checking against primary sources. Run manifests report `retire-model-v8`.
+- Known limitation: on a joint return only Person A's capital-loss
+  carryforward is used; Person B's carryforward is not pooled into the
+  joint return. Suspended rental losses are pooled.
+
 ## 0.8.0 — 2026-11-01
 
 Ownership is now set by the user, plus Power-mode starting values

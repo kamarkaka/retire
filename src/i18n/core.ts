@@ -36,7 +36,12 @@ export const en: Localization = {
   ui: { ...enUI },
   fields: {},
   labels: {},
-  enums: { US: 'United States', ppp: 'PPP' },
+  enums: {
+    US: 'United States',
+    ppp: 'PPP',
+    mfs: 'Married filing separately (MFS)',
+    mfj: 'Married filing jointly (MFJ)',
+  },
   units: {},
 };
 

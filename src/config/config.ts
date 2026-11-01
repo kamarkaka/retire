@@ -40,8 +40,14 @@ function defaultNode(node: SchemaNode, value: unknown, path: string): unknown {
         if (k === 'share_A' && obj.type !== 'brokerage') continue;
         if (k === 'owner' && obj.type === 'brokerage') continue;
       }
-      // B absent = one-person household; defaults must not materialize B.
-      if (path === 'people' && k === 'B' && obj.B === undefined) continue;
+      // B absent = one-person household; defaults must not materialize B,
+      // and one person has no married filing choice.
+      if (
+        path === 'people' &&
+        (k === 'B' || k === 'filing_status') &&
+        obj.B === undefined
+      )
+        continue;
       const next = defaultNode(n, obj[k], path ? `${path}.${k}` : k);
       if (
         next !== undefined &&
@@ -121,6 +127,13 @@ export function liquidShareApplies(draft: DraftScenario): boolean {
     );
   };
   return draft.people?.B !== undefined && status('A') !== status('B');
+}
+// A joint US return needs two people, at least one a US citizen.
+export function canFileJointly(draft: DraftScenario): boolean {
+  const p = draft.people;
+  return (
+    p?.B !== undefined && (p.A?.us_citizen === true || p.B.us_citizen === true)
+  );
 }
 export function parseScenario(text: string): Result<DraftScenario> {
   if (new TextEncoder().encode(text).byteLength > MAX_CONFIG_BYTES)
@@ -320,6 +333,14 @@ export function validateScenario(
       );
   }
   const hasB = d.people?.B !== undefined;
+  if (d.people?.filing_status === 'mfj' && !canFileJointly(d))
+    add(
+      'people.filing_status',
+      hasB
+        ? 'A joint return needs at least one US citizen'
+        : 'Only a two-person household can file jointly',
+      'unsupported_status',
+    );
   const births = [d.people?.A?.birth_year, d.people?.B?.birth_year].filter(
     (y): y is number => typeof y === 'number',
   );
@@ -469,7 +490,7 @@ export function makeRunRequest(
       manifest_version: 'retire-manifest-v1',
       canonical_version: 'retire-canonical-v1',
       schema_version: 1,
-      model_version: 'retire-model-v7',
+      model_version: 'retire-model-v8',
       rng_version: 'retire-rng-v1',
       draw_version: 'retire-draws-v4',
       longevity_policy: 'both-alive-to-younger-max-age',

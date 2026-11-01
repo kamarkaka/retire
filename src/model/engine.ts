@@ -18,6 +18,7 @@ import {
   initialAccount,
   accountBalance,
   emptyIncome,
+  combinedIncome,
   withdrawAccount,
   depositAccount,
   growAccount,
@@ -34,7 +35,15 @@ import {
   growProperty,
   type SaleRecord,
 } from './property';
-import { calculateUS, chinaTax, chinaApplies, applyCredit } from './tax';
+import {
+  calculateUS,
+  chinaTax,
+  chinaApplies,
+  applyCredit,
+  filesJointly,
+  grossIncome,
+  chinaTaxedIncome,
+} from './tax';
 import {
   LEDGER_FIELDS,
   CHART_FIELDS,
@@ -153,6 +162,17 @@ function runPath(
     const owned = properties.filter((p) => p.held && p.owners[id].share > 0);
     owned.forEach((p) => (p.owners[id].suspended_loss = 0));
     if (owned.length) owned[0].owners[id].suspended_loss = value;
+  };
+  // A joint return pools suspended rental losses; the pool stays with A's
+  // first held property, or B's when A holds none.
+  const updateJointPassive = (value: number) => {
+    const holder: PersonId = properties.some(
+      (p) => p.held && p.owners.A.share > 0,
+    )
+      ? 'A'
+      : 'B';
+    updatePassive(holder === 'A' ? 'B' : 'A', 0);
+    updatePassive(holder, value);
   };
   function finish(
     t: number,
@@ -510,19 +530,39 @@ function runPath(
         incomeTaxCashUsdReal += paid.cny / market.fx[t] / market.usd_index[t];
         return paid.cny;
       };
+      // A joint return is filed under A and pools both people's income,
+      // capital-loss carryforward and suspended rental losses.
+      const joint = filesJointly(s),
+        filer = (id: PersonId): PersonId => (joint ? 'A' : id);
       const usTax = (id: PersonId) =>
-        calculateUS(
-          s,
-          id,
-          year,
-          market.usd_index[t],
-          s.people.B !== undefined,
-          income[id],
-          capitalLoss[id],
-          suspended(id),
-          tables,
-        );
+        joint
+          ? calculateUS(
+              true,
+              'mfj',
+              market.usd_index[t],
+              combinedIncome(income.A, income.B),
+              capitalLoss.A,
+              suspended('A') + suspended('B'),
+              tables,
+            )
+          : calculateUS(
+              s.people[id]!.us_income_tax_status === 'resident',
+              s.people.B ? 'mfs' : 'single',
+              market.usd_index[t],
+              income[id],
+              capitalLoss[id],
+              suspended(id),
+              tables,
+            );
+      // Each person's part of a joint return follows their share of its
+      // gross income.
+      const jointShare = (id: PersonId, part: (i: IncomeLedger) => number) => {
+        const total = grossIncome(income.A) + grossIncome(income.B);
+        return total > 0 ? part(income[id]) / total : 0;
+      };
       // China tax due after crediting the eligible share of US tax paid so far.
+      // On a joint return, the income tax on the person's China-taxed share of
+      // the joint gross income is eligible.
       const chinaDue = (id: PersonId, us: ReturnType<typeof calculateUS>) => {
         const fx = market.fx[t],
           raw = chinaTax(
@@ -536,8 +576,11 @@ function runPath(
             tables,
           );
         taxDetail[`${id}_china`] = raw;
-        const eligiblePaid =
-          paidUs[id] * (us.federal > 0 ? us.eligible_federal / us.federal : 0);
+        const eligible = joint
+            ? us.detail.income_tax * jointShare(id, chinaTaxedIncome)
+            : us.eligible_federal,
+          eligiblePaid =
+            paidUs[filer(id)] * (us.federal > 0 ? eligible / us.federal : 0);
         return applyCredit(raw.before_credit, eligiblePaid * fx).due;
       };
       unpaidUsd = Math.max(0, priorUs - payUsd(priorUs));
@@ -546,10 +589,12 @@ function runPath(
         let billed = 0;
         for (const id of members) {
           const us = usTax(id);
-          billUs[id] = us.federal;
-          const deltaUs = Math.max(0, us.federal - paidUs[id]);
-          billed += deltaUs;
-          paidUs[id] += payUsd(deltaUs);
+          if (filer(id) === id) {
+            billUs[id] = us.federal;
+            const deltaUs = Math.max(0, us.federal - paidUs[id]);
+            billed += deltaUs;
+            paidUs[id] += payUsd(deltaUs);
+          }
           if (chinaApplies(s, id, t)) {
             billCn[id] = chinaDue(id, us);
             const deltaCn = Math.max(0, billCn[id] - paidCn[id]);
@@ -559,17 +604,35 @@ function runPath(
         }
         if (billed < 1) break;
       }
+      // Final returns use this year's opening carryforwards, so compute each
+      // one before any of them updates.
+      const final: Partial<Record<PersonId, ReturnType<typeof calculateUS>>> =
+        {};
+      for (const id of members) final[filer(id)] ??= usTax(id);
       for (const id of members) {
-        const us = usTax(id);
-        capitalLoss[id] = us.carry;
-        updatePassive(id, us.suspended);
-        taxDetail[id] = us.detail;
-        billUs[id] = us.federal;
+        const us = final[filer(id)]!;
+        if (filer(id) === id) {
+          capitalLoss[id] = us.carry;
+          if (joint) updateJointPassive(us.suspended);
+          else updatePassive(id, us.suspended);
+          taxDetail[joint ? 'joint' : id] = us.detail;
+          billUs[id] = us.federal;
+          unpaidUsd += Math.max(0, us.federal - paidUs[id]);
+        }
         if (chinaApplies(s, id, t)) billCn[id] = chinaDue(id, us);
-      }
-      for (const id of members) {
-        unpaidUsd += Math.max(0, billUs[id] - paidUs[id]);
         unpaidCny += Math.max(0, billCn[id] - paidCn[id]);
+      }
+      // The ledger splits a joint bill by gross-income share; each
+      // early-withdrawal penalty stays with its owner.
+      if (joint) {
+        const us = final.A!,
+          penalty = (id: PersonId) =>
+            income[id].early_trad * tables.us.early_penalty;
+        for (const id of members)
+          billUs[id] =
+            (us.federal - penalty('A') - penalty('B')) *
+              jointShare(id, grossIncome) +
+            penalty(id);
       }
       shortfall = cleanResidual(shortfall);
     }

@@ -239,8 +239,14 @@ it('annual ledger reports opening wealth, complete medical costs and a financial
   expect(report.spend_excluding_medical_cny).toBe(1700);
   expect(report.medical_total_cny).toBe(2480);
   expect(report.annual_investment_return).toBeCloseTo(0.03, 12);
-  expect(replay.ledger[LI.liquid_usd]).toBeCloseTo(119715.84, 8);
-  expect(replay.ledger[LI.net_worth_cny]).toBeCloseTo(512147.52, 8);
+  // Only NRA B pays China tax (CNY 701.46 on B's half of the interest); US
+  // citizen A keeps the six-year exemption. A no longer pays the same
+  // CNY 701.46, which leaves $350.73 more at FX 2, worth CNY 1,052.19 at the
+  // closing FX of 3.
+  expect(replay.ledger[LI.tax_cn_A]).toBe(0);
+  expect(replay.ledger[LI.tax_cn_B]).toBeCloseTo(701.46, 8);
+  expect(replay.ledger[LI.liquid_usd]).toBeCloseTo(119715.84 + 350.73, 8);
+  expect(replay.ledger[LI.net_worth_cny]).toBeCloseTo(512147.52 + 1052.19, 8);
   expect(replay.years[0].properties[0].owners.A.basis_usd).toBe(40000);
   expect(
     replay.years[0].properties[0].owners.A.depreciation_taken,
@@ -276,6 +282,8 @@ it('M08 China credit applies to same-year settled US tax', () => {
   const d = createControlDraft();
   d.simulation!.max_age = 42;
   d.people!.domicile = 'China';
+  // A joint return taxes NRA B as a resident, so B has US tax to credit.
+  d.people!.filing_status = 'mfj';
   const account = d.accounts![0];
   if (account.type !== 'brokerage')
     throw new Error('Expected brokerage control');
@@ -288,18 +296,59 @@ it('M08 China credit applies to same-year settled US tax', () => {
   const v = validateScenario(d, refs);
   if (!v.ok) throw new Error(JSON.stringify(v.issues));
   const r = replayPathLedger(makeRunRequest(v.value.scenario, refs), refs, 0);
-  // Year 0: A's $30k half of the joint interest, MFS standard deduction $16,100, brackets tax $13,900 at $1,240 + $180.
-  // China raw is $6,000 at 20%; less the $1,420 same-year US credit, $4,580 is due immediately.
-  // NRA B's half is US-exempt and pays the full China bill with no credit.
+  // Year 0: $60k of joint interest, MFJ standard deduction $32,200: TI
+  // $27,800 is taxed $2,480 + $360 = $2,840, split $1,420 each by gross-income
+  // share. US citizen A owes China nothing (six-year exemption). B's China raw
+  // is $6,000 at 20%; B's $1,420 share of the joint income tax is credited,
+  // leaving $4,580 due immediately.
   expect(r.ledger[LI.tax_us_A]).toBeCloseTo(1420, 4);
-  expect(r.ledger[LI.tax_cn_A]).toBeCloseTo(4580, 4);
-  expect(r.ledger[LI.tax_us_B]).toBe(0);
-  expect(r.ledger[LI.tax_cn_B]).toBeCloseTo(6000, 4);
+  expect(r.ledger[LI.tax_us_B]).toBeCloseTo(1420, 4);
+  expect(r.ledger[LI.tax_cn_A]).toBe(0);
+  expect(r.ledger[LI.tax_cn_B]).toBeCloseTo(4580, 4);
+  // Year 1: $2,052,580 after $7,420 of tax earns $61,577.40: TI $29,377.40 is
+  // taxed $3,029.288; B's China raw $6,157.74 less the $1,514.644 credit
+  // leaves $4,643.096.
   const i = LEDGER_FIELDS.length;
-  expect(r.ledger[i + LI.tax_us_A]).toBeCloseTo(1506.4, 4);
-  expect(r.ledger[i + LI.tax_cn_A]).toBeCloseTo(4637.6, 4);
-  expect(r.ledger[i + LI.tax_us_B]).toBe(0);
-  expect(r.ledger[i + LI.tax_cn_B]).toBeCloseTo(6144, 4);
+  expect(r.ledger[i + LI.tax_us_A]).toBeCloseTo(1514.644, 4);
+  expect(r.ledger[i + LI.tax_us_B]).toBeCloseTo(1514.644, 4);
+  expect(r.ledger[i + LI.tax_cn_A]).toBe(0);
+  expect(r.ledger[i + LI.tax_cn_B]).toBeCloseTo(4643.096, 4);
+});
+
+it('splits each joint bill from the return opened with that year’s carryforward', () => {
+  // Stocks halve, quadruple, then hold flat while spending forces sales:
+  // early sales realize a loss carryforward that later gains absorb, and A's
+  // pension puts those gains in the 15% band, so a return recomputed after
+  // the carryforward updates would differ.
+  const d = createControlDraft();
+  d.people!.domicile = 'US';
+  d.people!.filing_status = 'mfj';
+  d.simulation!.max_age = 43;
+  const account = d.accounts![0];
+  if (account.type !== 'brokerage')
+    throw new Error('Expected brokerage control');
+  account.balance = 1000000;
+  account.allocation = { us_stocks: 1 };
+  d.budget!.annual = 100000;
+  d.budget!.included_health = 0;
+  d.people!.A!.pension = { annual: 200000, start_age: 40, cola: false };
+  const v = validateScenario(d, references);
+  if (!v.ok) throw new Error(JSON.stringify(v.issues));
+  const req = makeRunRequest(v.value.scenario, references),
+    market = generateMarketPath(req.scenario, references, 0);
+  market.us_stocks.set([-0.5, 3, 0, 0]);
+  const r = replayPathLedger(req, references, 0, market),
+    carry = r.years.map((y) => y.capital_loss_carryforward.A);
+  expect(carry.some((c) => c > 0)).toBe(true);
+  expect(carry.at(-1)).toBe(0);
+  r.years.forEach((y, t) => {
+    const joint = y.tax_detail.joint as Record<string, number>,
+      at = (f: number) => r.ledger[t * LEDGER_FIELDS.length + f];
+    expect(at(LI.tax_us_A) + at(LI.tax_us_B)).toBeCloseTo(
+      joint.income_tax + joint.niit + joint.penalty,
+      6,
+    );
+  });
 });
 
 function lastResortReplay(firstValue: number, secondValue: number) {

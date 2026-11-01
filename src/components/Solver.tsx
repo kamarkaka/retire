@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import type { CompletedRun } from '../workers/pool';
-import { CanceledRun, startRun } from '../workers/pool';
-import { makeRunRequest } from '../config/config';
-import type { RunnableScenario, ScenarioConfig } from '../model/types';
+import { CanceledRun } from '../workers/pool';
+import type { ScenarioConfig } from '../model/types';
 import {
   SOLVER_TARGETS,
   investableAssets,
@@ -13,6 +12,7 @@ import {
   type SolveOutcome,
 } from '../model/solver';
 import { money } from './format';
+import { useRerun } from './useRerun';
 import { useI18n } from '../i18n/context';
 
 type RowState = { outcome: SolveOutcome | null };
@@ -26,37 +26,7 @@ function useSolver(
   kind: 'assets' | 'spending',
   onProgress: (text: string) => void,
 ) {
-  const cancelRef = useRef<{ cancel: () => void; stop: boolean } | null>(null);
-  useEffect(() => {
-    const current = cancelRef.current;
-    return () => {
-      if (current) {
-        current.stop = true;
-        current.cancel();
-      }
-    };
-  }, []);
-  const cancel = () => {
-    cancelRef.current?.cancel();
-    if (cancelRef.current) cancelRef.current.stop = true;
-  };
-  const evaluate = async (variant: ScenarioConfig): Promise<number> => {
-    // Variants derive from an already-runnable scenario; only the solved
-    // knob changes, so no revalidation is needed.
-    const request = makeRunRequest(
-      variant as unknown as RunnableScenario,
-      run.references,
-    );
-    const handle = startRun(request, run.references, () => {});
-    const state = { cancel: handle.cancel, stop: false };
-    cancelRef.current = state;
-    try {
-      const completed = await handle.promise;
-      return completed.aggregate.success_probability;
-    } finally {
-      if (cancelRef.current === state) cancelRef.current = null;
-    }
-  };
+  const { evaluate, cancel } = useRerun(run);
   const solve = async (
     setRows: (rows: RowState[]) => void,
     setStatus: (s: CardStatus) => void,

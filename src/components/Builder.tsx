@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { fieldTree, type SchemaNode } from '../config/schema';
 import { fixedAccounts, withHouseholdSize } from '../config/constructors';
-import { liquidShareApplies } from '../config/config';
+import { canFileJointly, liquidShareApplies } from '../config/config';
 import type { DraftScenario } from '../model/types';
 import { fixedAccountSlots } from '../model/types';
 import RandomSeedButton from './RandomSeedButton';
@@ -255,12 +255,16 @@ export function Editor({
     let next = assign(draft, keys, v);
     // Tax status follows citizenship: drop a status stored by an upload so a
     // changed citizenship box re-derives it instead of contradicting it.
-    if (keys[0] === 'people' && terminal === 'us_citizen')
+    if (keys[0] === 'people' && terminal === 'us_citizen') {
       next = assign(
         next,
         [...keys.slice(0, -1), 'us_income_tax_status'],
         undefined,
       );
+      // Two non-citizens cannot file jointly.
+      if (!canFileJointly(next))
+        next = assign(next, ['people', 'filing_status'], undefined);
+    }
     onChange(next);
   };
   if (node.item) {
@@ -363,6 +367,16 @@ export function Editor({
         keys.length === 1 &&
         k === 'B' &&
         draft.people?.B === undefined
+      )
+        return false;
+      // The married filing choice needs two people with a US citizen; a
+      // stored joint choice stays visible so its error can be fixed here.
+      if (
+        keys[0] === 'people' &&
+        keys.length === 1 &&
+        k === 'filing_status' &&
+        !canFileJointly(draft) &&
+        draft.people?.filing_status !== 'mfj'
       )
         return false;
       return true;

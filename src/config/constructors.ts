@@ -26,7 +26,7 @@ export function fixedAccounts(twoPeople: boolean): AccountConfig[] {
 }
 // Adding or removing Person B reshapes the fixed accounts: B's retirement
 // accounts appear empty or disappear, and a one-person household owns every
-// property as Person A.
+// property as Person A and has no married filing choice.
 export function withHouseholdSize(
   draft: DraftScenario,
   twoPeople: boolean,
@@ -35,7 +35,10 @@ export function withHouseholdSize(
     people = (next.people ??= {}),
     old = next.accounts ?? [];
   if (twoPeople) people.B ??= {};
-  else delete people.B;
+  else {
+    delete people.B;
+    delete people.filing_status;
+  }
   const find = (type: string, owner?: string) =>
     old.find(
       (a) =>

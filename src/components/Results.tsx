@@ -1,25 +1,13 @@
 import { useMemo, useState } from 'react';
 import type { CompletedRun } from '../workers/pool';
-import Chart from './Chart';
+import Chart, { chartBase as base } from './Chart';
 import Solver from './Solver';
+import Attribution from './Attribution';
+import { liquidShareApplies } from '../config/config';
+import type { DraftScenario } from '../model/types';
 import { money, percent } from './format';
 import { useI18n } from '../i18n/context';
 import type { EChartsCoreOption } from 'echarts/core';
-const base = {
-  grid: { left: 70, right: 24, top: 20, bottom: 45 },
-  tooltip: { trigger: 'axis' },
-  xAxis: {
-    type: 'category',
-    boundaryGap: false,
-    axisLine: { lineStyle: { color: '#c5ceca' } },
-    axisLabel: { color: '#697873' },
-  },
-  yAxis: {
-    type: 'value',
-    splitLine: { lineStyle: { color: '#e8eeea' } },
-    axisLabel: { color: '#697873' },
-  },
-};
 export default function Results({ run }: { run: CompletedRun }) {
   const { t, intlLocale } = useI18n();
   const [unit, setUnit] = useState<'real_cny' | 'real_usd' | 'nominal_cny'>(
@@ -275,6 +263,9 @@ export default function Results({ run }: { run: CompletedRun }) {
         </div>
         <p className="muted">{t('results.taxNote')}</p>
       </article>
+      {liquidShareApplies(run.request.scenario as DraftScenario) && (
+        <Attribution key={run.execution.run_id} run={run} />
+      )}
       <Solver run={run} />
     </section>
   );

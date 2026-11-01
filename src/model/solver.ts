@@ -1,4 +1,4 @@
-import type { ScenarioConfig } from './types';
+import type { BrokerageAccountConfig, ScenarioConfig } from './types';
 
 export const SOLVER_TARGETS = [0.5, 0.9, 0.99, 1] as const;
 
@@ -145,5 +145,16 @@ export function withAnnualBudget(
 ): ScenarioConfig {
   const c = structuredClone(s);
   c.budget.annual = annual;
+  return c;
+}
+/** Clone a scenario with Person A's liquid-asset share and US filing set. */
+export function withAttribution(
+  s: ScenarioConfig,
+  shareA: number,
+  filing: 'mfs' | 'mfj',
+): ScenarioConfig {
+  const c = structuredClone(s);
+  (c.accounts[0] as BrokerageAccountConfig).share_A = shareA;
+  c.people.filing_status = filing;
   return c;
 }

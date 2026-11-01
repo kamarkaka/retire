@@ -1,7 +1,7 @@
 # Retirement Monte Carlo Simulator: Design Spec
 
 - **Date:** 2026-10-18
-- **Status:** Browser web app with server-managed public market data, implemented through the M00–M11 software steps and extended by releases 0.1.0–0.6.0 ([changelog](../CHANGELOG.md)). Human milestone sign-offs are retired by user instruction; `npm run check` is the automated gate, comparing applicable cases with the independent M00 oracles while superseded cases stay explicitly retired. Financial corrections, common input validation and source status remain explicit (§6.9, §9.2, §13). The revision log records decisions as they were made; the sections after it describe the code as of revision 49.
+- **Status:** Browser web app with server-managed public market data, implemented through the M00–M11 software steps and extended by releases 0.1.0–0.6.0 ([changelog](../CHANGELOG.md)). Human milestone sign-offs are retired by user instruction; `npm run check` is the automated gate, comparing applicable cases with the independent M00 oracles while superseded cases stay explicitly retired. Financial corrections, common input validation and source status remain explicit (§6.9, §9.2, §13). The revision log records decisions as they were made; the sections after it describe the code as of revision 50.
 - **Implementation plan:** [Milestones and automated verification](2026-10-18-retirement-sim.md)
 - **Project root:** `/Users/mengcao/development/retire` ([app usage and test commands](../README.md)); bundled US market rows are observed NYU/FRED history; independent source receipts and calibration are recorded.
 - **Review record:** [Review request](2026-10-18-retirement-sim-design-review-request.md) and [independent decisions](2026-10-18-retirement-sim-design-review-decisions.md).
@@ -61,7 +61,7 @@
 45. **Spec synced to the code (2026-10-30).** Releases 0.1.0–0.6.0 changed behavior without log entries. The sections below now describe the current code, and these changes supersede the earlier items they contradict:
    - **Pension/annuity income** per person (annual USD from a start age, optional US-CPI COLA), taxed as ordinary US income (flat NRA rate for nonresidents) and never by China (§5.1, §6).
    - **Flexible spending returns** as optional guardrails on the non-medical budget, keyed to the prior year's portfolio return, with a `spend_flex` stream and the `spend_mult` ledger column (supersedes items 6 and 32; §5.2).
-   - **What-would-it-take solvers** for extra non-retirement assets or the annual budget at 50/90/99/100% success (§7.2).
+   - **What-would-it-take solvers** for extra non-retirement assets or the annual budget at 50/90/99/100% success (§7.2); revision 50 adds the liquid-asset attribution card.
    - **History era presets and `market.outlook_shift`**, an explicit, default-zero constant added to stock and bond returns (§4.3.1).
    - **Server-managed market data:** the server refreshes and validates the package on a schedule and serves it at `GET api/market-data`; the app loads it at start. There is no homepage refresh button and no market-package upload/download (supersedes item 38; §8.6).
    - **Derived classifications:** omitted `us_income_tax_status` follows `us_citizen` (citizen → resident, non-citizen → nonresident); `sex` is retired from the UI and inert; `properties[].share_A` follows household size (amends items 13 and 31; §1.2, §5.1).
@@ -72,6 +72,7 @@
 47. **Dead list editor removed; funded-share aggregate renamed (2026-10-30).** No configuration field has ever used the `string[]`, `number[]` or `[number,number][]` types, so their validation rules and the primitive-list/tax-bracket editor, with its strings and styles, are removed. The aggregate `yearly_alive_not_depleted` becomes `yearly_success_probability`: the share of paths not yet depleted in each year, whose final value equals `success_probability`. No results change.
 48. **User-set ownership (2026-10-31).** Attribution only matters when A and B have different US tax statuses. Retirement accounts always have one owner: a two-person household holds five fixed accounts (brokerage, A's and B's after-tax, A's and B's pre-tax), drawn type by type in proportion to accessible balances, with access, RMDs and penalties on each owner's age. Brokerage `share_A` sets Person A's part of the liquid assets when the two tax statuses differ, defaulting to 0.5; otherwise it is 0.5 with two people and 1 with one. Each property belongs to A (1), B (0) or both evenly (0.5). Older two-person files with shared retirement accounts split them evenly on load, which reproduces their results. The model moves to `retire-model-v7` (§5.5, §5.8, §8.1, §9.2–§9.4).
 49. **Power-mode starting values (2026-10-31).** A fresh Power guide pre-fills the 60/30/10 stock/bond/cash mix Easy mode already uses in every account, late-life care on at 5,000 a month, pensions without COLA (including a Person B added in the guide) and no last-resort property sale. Values fill only where the draft is empty, and schema defaults for omitted keys are unchanged, so saved files load as before (§8.1).
+50. **Filing choice and China's six-year exemption (2026-11-01).** Two people with at least one US citizen choose separate (MFS, the default) or joint (MFJ) US returns in `people.filing_status`; two non-citizens cannot file jointly. A joint return is one resident return on combined income at the 2026 MFJ schedule, pooling carryforwards and suspended rental losses, and taxes a non-citizen spouse as a resident (the IRC §6013(g) election). A US citizen living in China always keeps the six-year exemption, so China taxes only non-citizens; on a joint return a non-citizen's China credit is the joint income tax times their share of the return's gross income that China also taxes. Citizen + NRA households get a Results card comparing Person A's liquid share under both filing options on the same paths. The model moves to `retire-model-v8` (§6.2–§6.4, §6.9, §7.2, §8.1, §9.2).
 
 
 ---
@@ -104,7 +105,7 @@ The actual couple has no children, one US citizen and one green-card holder. Fin
 |---|---|---|
 | Birth year | 1986 | 1986 |
 | US citizenship | Yes | No |
-| US income-tax status | Citizen/resident; Form 1040, MFS throughout | Nonresident, as for every non-citizen; Form 1040-NR |
+| US income-tax status | Citizen/resident; Form 1040, MFS or MFJ by choice | Nonresident, as for every non-citizen; Form 1040-NR |
 | Household domicile | China for both; worldwide-income branch | (same household) |
 
 Everyone remains alive through the younger person's Max age year (or the person's, when alone). The sample starts in 2027 with two people, so both are 41; Max age 110 gives 70 rows. The separate 2026 age-40 control with Max age 89 gives exactly 50 rows. A retired `sex` value, if present, has no effect.
@@ -562,7 +563,7 @@ Each year the engine collects USD amounts for each person:
 
 Select by `us_income_tax_status = "resident"`, which citizens get by default (§1.2). A noncitizen resident configuration requires an implemented branch and credit/treaty rules before it can run.
 
-A two-person household files **MFS throughout** because both remain alive; a one-person household files **Single**. No death changes the run filing status.
+A one-person household files **Single**. Two people file separately (**MFS**, the default) or jointly (**MFJ**) by `people.filing_status`, for the whole run; a joint return needs at least one US citizen. A joint return is one resident return on both people's combined income, capital-loss carryforward and suspended rental losses, and taxes a non-citizen spouse as a resident (the IRC §6013(g) election, which in real life stays in force until revoked and cannot be made again after revoking). The ledger splits a joint bill between A and B by their shares of the return's gross income (interest, dividends, positive gains, rent and property gains, retirement distributions and pensions); each early-withdrawal penalty stays with its owner.
 
 1. **Property character, then capital netting.** Apply the §6.1 property split to sale records; pass ordinary amounts to ordinary income. For the remaining all-long-term capital items, `net_total = cap_gain + ltcg_property − prior_loss_carryforward`.
    - If negative, set the preferential gain bucket to zero, deduct `min(−net_total, capital_loss_limit[filing_status])` from ordinary income, and carry the unused loss forward as a positive amount.
@@ -570,7 +571,7 @@ A two-person household files **MFS throughout** because both remain alive; a one
    - At zero, gain, deduction and carryforward are zero. Short-term/collectibles rules are deferred; raw gains must not be independently floored before netting.
 2. **Rental income and passive losses.**
    - Positive `rental_net` first absorbs the person's suspended losses.
-   - A negative `rental_net` is deductible only up to the special allowance. Under MFS the allowance is 0. Under Single it is `25,000 − 0.5·max(0, MAGI − 100,000)`, floored at 0. The rest is suspended.
+   - A negative `rental_net` is deductible only up to the special allowance. Under MFS the allowance is 0. Under Single or MFJ it is `25,000 − 0.5·max(0, MAGI − 100,000)`, floored at 0. The rest is suspended.
    - Deduct permitted sale-related `passive_released` in its income year. There are no death-specific passive-loss deductions.
 3. **Social Security removed.** No benefits, inputs or SS taxation exist; former worksheet rules are deleted, not zeroed.
 4. **AGI** = ordinary income after the allowed capital-loss deduction + qualified dividends + `CapitalNet.lt_gain`. Ordinary income includes interest, `trad_own`, pensions, allowed rental income and ordinary property amounts. Each net capital bucket is included once.
@@ -578,7 +579,7 @@ A two-person household files **MFS throughout** because both remain alive; a one
 6. **Taxable income:** TI = `max(0, AGI − deduction)`. Regular tax uses the statutory formula below.
 7. **NIIT** = `0.038 · min(NII, max(0, MAGI − threshold))`.
     - Derive NII from eligible net investment income after the same capital/property netting and applicable deductions; floor the final NII at zero. Retirement distributions are not NII. Do not reuse a gross gain eliminated by a capital loss.
-   - The threshold is 125,000 (MFS) or 200,000 (Single), and is not indexed.
+   - The threshold is 125,000 (MFS), 200,000 (Single) or 250,000 (MFJ), and is not indexed.
 8. **Early-withdrawal penalty** = `0.10 · early_trad`.
 9. **US-side foreign tax credit is not implemented.** The separate China-side credit equals same-year eligible US-paid tax, capped at the China bill. The sample household is China domiciled; the sample does not assume China taxes A at zero. These supported branches still require the broader cross-border source audit.
 
@@ -594,7 +595,7 @@ tax   = min(regular(TI), regular(base) + gains)
 
 ### 6.3 US: supported nonresident branch (Form 1040-NR)
 
-Every non-citizen, including a green-card holder, uses this branch (§1.2); an omitted status resolves to `us_income_tax_status = "nonresident"`. The treaty rates are example assumptions.
+Every non-citizen, including a green-card holder, uses this branch (§1.2) on separate returns; an omitted status resolves to `us_income_tax_status = "nonresident"`. On a joint return (§6.2) a non-citizen spouse is taxed as a resident instead. The treaty rates are example assumptions.
 
 - **Income not connected with a US business (FDAP):** taxed at flat rates with no deductions.
    - equity dividends: 10% under the example treaty assumption;
@@ -615,7 +616,7 @@ Every non-citizen, including a green-card holder, uses this branch (§1.2); an o
 
 ### 6.4 China IIT
 
-China IIT applies to every household member every year when the household `domicile` is `"China"`, and never when it is `"US"` (the six-year reset is always taken).
+China IIT applies every year to each non-US citizen when the household `domicile` is `"China"`, and never when it is `"US"`. A US citizen living in China is assumed always to keep the six-year exemption on foreign income, so China taxes them nothing.
 
 | Item | China tax |
 |---|---|
@@ -627,15 +628,15 @@ China IIT applies to every household member every year when the household `domic
 
 **Same-year credit against eligible US-paid tax.**
 
-China due = `max(0, china_tax_before_credit − min(china_tax_before_credit, eligible_us_paid_usd × S[t]))`. Eligible US tax excludes tax attributable to China-exempt pension income; penalties never qualify. No vintages, carryforward, withholding allocation or refund adjustments exist.
+China due = `max(0, china_tax_before_credit − min(china_tax_before_credit, eligible_us_paid_usd × S[t]))`. Eligible US tax excludes tax attributable to China-exempt pension income; NIIT and penalties never qualify. On a joint return, the eligible tax is the joint income tax times the non-citizen's share of the return's gross income that China also taxes (interest, dividends, positive gains, rent and property gains); retirement distributions and pensions stay in the denominator only. No vintages, carryforward, withholding allocation or refund adjustments exist.
 
 **Required example:** China raw $15,360 with $8,066 eligible US-paid tax gives $7,294 due the same year.
 
 - China uses a flat 20% rate with a rent deduction; there are no brackets and nothing is indexed.
 
-**Six-year rule.** It needs one trip abroad longer than 30 days in at least one year out of every six. Model the trip's cost as a spending or one-time item if you like.
+**Six-year rule.** It needs one trip abroad longer than 30 days in at least one year out of every six. The model assumes a US citizen always keeps it; model the trips' cost as a spending or one-time item if you like.
 
-**What this means in practice.** One US dollar of dividends costs B 10% US tax + (20% − 10% credit) China tax = 20%. For A it costs 0% or 15% US tax plus China tax of 20% less that credit, again about 20% in total, because China tax applies to every member of a China-domiciled household.
+**What this means in practice.** On separate returns, one US dollar of dividends in NRA B's name costs B 10% US tax + (20% − 10% credit) China tax = 20%. In citizen A's name it costs only US tax (0%, 15% or 20%, plus NIIT above the threshold), because A keeps the six-year exemption. On a joint return, B's share pays the joint resident rates, and China charges B the rest of its 20% after the income-share credit. Who holds the liquid assets therefore changes taxes only for a citizen + NRA household; the Results attribution card (§7.2) shows by how much.
 
 ### 6.5 Rounding and units
 
@@ -737,7 +738,7 @@ The former scoped §1250 capital check went with the removed worksheet ordering;
 - Supported all-long-term securities gains/losses and prior long-term capital-loss carryovers; current example-config sale/loss regression runs successfully.
 - Short-term/collectibles and the broader cross-border tax audit remain OPEN. Section 1231 history and lookback are removed. The frozen broad `CAPITAL-PARTIAL` conditional oracle is still OPEN.
 
-Other applicable source work includes US tables/passive/RMD rules, NRA treaty rules, and household China domicile/deposit/FTC rules. Historical estate/death/survivor rules have no current financial role.
+Other applicable source work includes US tables/passive/RMD rules, NRA treaty rules, and household China domicile/deposit/FTC rules. The 2026 MFJ figures (brackets 24,800/100,800/211,400/403,550/512,450/768,700; standard deduction 32,200; 0% gains to 98,900 and 15% to 613,700; NIIT over 250,000; capital-loss limit 3,000) were added from training knowledge without primary-source access and need checking. How China credits US tax from a joint return has no confirmed rule; the income-share split is a modeling choice. Historical estate/death/survivor rules have no current financial role.
 
 All configurations share calculation/validation. Missing required values or unsupported combinations block Run; source status remains visible independently. A numeric PASS verifies arithmetic under its stated scope and does not upgrade all legal sources.
 
@@ -777,6 +778,8 @@ Everyone remains alive. Stopped paths contribute zero to subsequent wealth perce
 
 **What would it take.** For success targets of 50/90/99/100%, the solvers find the smallest extra USD added to `brokerage`, capped at the larger of $10M and 25× investable assets, or the largest annual budget with medical unchanged, floored at zero. They rerun complete runs with the same seed, paths and references, bracket then bisect, show progress with cancel, and report a target as out of reach at the cap or floor (`src/model/solver.ts`, `src/components/Solver.tsx`).
 
+**Liquid-asset attribution.** For a household with one US citizen and one NRA, a Results card reruns the same seed, paths and references at Person A's liquid share of 0, 25, 50, 75 and 100% (plus the user's own share) under separate and joint returns. The main run supplies the user's own setting, progress and cancel work as for the solvers, and a table lists every rate beside the chart. Main results always use the user's setting (`src/components/Attribution.tsx`).
+
 Quantiles remove missing observations, sort ascending and interpolate at `h=(n−1)q` (Type 7). `[1,2,3,4]` gives p10=1.3, median=2.5 and p90=3.7. Empty cohorts produce no value. Monetary scalar KPIs use Float64; chart bands use compact Float32 visualization data. Representative paths are actual stably ranked paths, using `floor(q×(N−1))` for worst/p10/median.
 
 CSV uses round-trip-safe numeric strings, identifies the immutable run/path/manifest/stop, retains all 38 columns and includes only simulated annual rows. Display rounding does not change exported values.
@@ -789,7 +792,7 @@ CSV uses round-trip-safe numeric strings, identifies the immutable run/path/mani
 
 The start page offers the sample config, TOML upload and guided setup. Guided setup starts from a blank draft (US domicile, current-year start, Max age 110, random seed, one person): Easy mode asks six questions, Power mode walks nine steps with the builder editors embedded, and finishing runs the simulation. Power mode starts every account at 60/30/10 stocks/bonds/cash, late-life care on at 5,000 a month, pensions without COLA and the last-resort property sale off; saved files that omit these keys keep the schema defaults. With two people, Easy mode asks for each person's pre-tax and after-tax savings, and for Person A's share of the liquid assets when only one of them is a US citizen. All inputs use the same strict normalization/validation; user files are never sent to a configuration service or automatically persisted. Download saves a draft; reload requires re-upload. The UI switches between English and Chinese live.
 
-The builder covers the 88 serialized fields in `fields.json` except the fixed account identities (`name`, `type`, `owner`), the derived `us_income_tax_status` and the retired `sex`, which remain editable through TOML. Brokerage `share_A` shows only when A and B have different US tax statuses, and the property owner choice only with two people. Adding or removing Person B adds empty B retirement accounts or removes them, and a one-person household owns every property. Simulation has only start year, path count, seed and Max age; Random seed buttons share the draft seed and draw a valid uint32.
+The builder covers the 89 serialized fields in `fields.json` except the fixed account identities (`name`, `type`, `owner`), the derived `us_income_tax_status` and the retired `sex`, which remain editable through TOML. Brokerage `share_A` shows only when A and B have different US tax statuses, the property owner choice only with two people, and the US filing choice only for two people with a US citizen (Easy mode asks it too). Adding or removing Person B adds empty B retirement accounts or removes them, and a one-person household owns every property. Simulation has only start year, path count, seed and Max age; Random seed buttons share the draft seed and draw a valid uint32.
 
 Markets, inflation & FX contains three sections:
 
@@ -811,7 +814,7 @@ Prepare an immutable request and manifest, enforce client-memory preflight, run 
 
 ### 8.3 Results and ledger
 
-Show wealth/liquid/FX bands, funded-through-year curve, depletion histogram, income-tax/ending-asset/budget metrics and the what-would-it-take solvers. Replay one stable path and paginate its ledger; all money is integer display with full-precision downloadable provenance/CSV. Show the five annual report fields and the medical base/shock/care split.
+Show wealth/liquid/FX bands, funded-through-year curve, depletion histogram, income-tax/ending-asset/budget metrics, the liquid-asset attribution card for citizen + NRA households and the what-would-it-take solvers. Replay one stable path and paginate its ledger; all money is integer display with full-precision downloadable provenance/CSV. Show the five annual report fields and the medical base/shock/care split.
 
 ### 8.4 Comparison and downloads
 
@@ -845,10 +848,10 @@ The old 0.013/0.042 income assumptions had no dated source. The shipped replacem
 
 Local imports and the builder share `parseScenario`, `normalizeScenario` and `validateScenario`. A failed import preserves the current draft. Run snapshots a complete supported configuration; drafts with missing facts remain editable and downloadable when structurally valid.
 
-- Root `schema_version=1`, uploads at most 2 MiB, strict known keys, finite numbers and safe integer fields. Versionless files are rejected. Unique nonempty property IDs are required, and accounts must be exactly the three fixed accounts in order.
+- Root `schema_version=1`, uploads at most 2 MiB, strict known keys, finite numbers and safe integer fields. Versionless files are rejected. Unique nonempty property IDs are required, and accounts must match the household's fixed layout.
 - Retired fields (Simulation metadata, mortality/survivor/estate fields, recurring-spending rules, People medical bases, care end/scope, CNY deposit rate/floor, holdings, per-person domicile, Section 1231 history, Social Security inputs, property name/vacancy/fee/cap/premium/noise/FIRPTA fields, the liquid-threshold sale strategy, tax and tax_tables sections, retired account type names) are rejected on import; only `properties[].proceeds_account` is dropped so older files keep loading. There is no migration path; imports never mutate the supplied object or invent legal status.
 - Every configuration uses the same required-input, reference, range and supported-tax-combination checks. Source status is reported independently; no `kind`, assumptions list, unresolved-input checklist or legal-verification checkbox affects calculations or Run.
-- Citizen/resident and noncitizen/nonresident income branches are supported, and an omitted status follows citizenship. A citizen cannot use NRA; every non-citizen, including a green-card holder, is an NRA, so an explicit noncitizen/resident combination is unsupported. Domicile is one household-level US/China selection. There are no estate inputs.
+- Citizen/resident and noncitizen/nonresident income branches are supported, and an omitted status follows citizenship. A citizen cannot use NRA; every non-citizen, including a green-card holder, is an NRA, so an explicit noncitizen/resident combination is unsupported. `people.filing_status = "mfj"` needs two people with at least one US citizen. Domicile is one household-level US/China selection. There are no estate inputs.
 - Each start age is an integer in 18…100. Max age is an integer in 18…200 and at least the younger start age (or the single start age). The older person may exceed Max age; the inclusive fixed horizon must remain positive.
 - Nonzero initial capital/passive/FTC/bill histories need a schema extension; examples assume zero initial histories.
 - The accounts must match the household's fixed layout and owners (three for one person, five for two). Each needs a nonnegative balance and an allocation that is nonnegative and sums to 1 within 1e-6. `rule_of_55` and `allow_early_trad` are allowed only on `pre_tax`, `owner` only on retirement accounts and `share_A` only on `brokerage`, within [0, 1]. Retired holdings and account type names are rejected on import.
@@ -859,7 +862,7 @@ Local imports and the builder share `parseScenario`, `normalizeScenario` and `va
 - There are no tax overrides: every configuration uses the same bundled reference tables.
 - Integer path count is 1…100,000 and seed 0…4,294,967,295. Client-memory preflight includes pinned results and can reject a requested size without changing N.
 
-All 88 current paths and omission/default rules are in [`src/config/fields.json`](../src/config/fields.json). Numeric text precision is retained while editing; invalid incomplete/nonfinite numeric entries block Run rather than quietly using a default.
+All 89 current paths and omission/default rules are in [`src/config/fields.json`](../src/config/fields.json). Numeric text precision is retained while editing; invalid incomplete/nonfinite numeric entries block Run rather than quietly using a default.
 
 ### 9.3 Household draft and independent 50-payment control
 
@@ -885,7 +888,7 @@ The [verification folder](../verification/README.md) keeps the original 80-case 
 
 - `retire-canonical-v1`: recursively sorted ordinal UTF-16 object keys, preserved array/string order, finite JSON numbers, omitted undefined object leaves, rejected undefined array elements; SHA-256 of unindented UTF-8 canonical bytes.
 - `retire-rng-v1` / `retire-draws-v4`: stable bootstrap/CPI/FX/medical-occurrence/spend-flex streams over T, no mortality or property stream. Switches or financial decisions do not change draw consumption; property IDs and path prefixes are stable.
-- `retire-model-v7`: everyone alive to the younger (or single) Max age, fixed accounts with one owner per retirement account and type-by-type proportional withdrawals, a brokerage share that applies only across different tax statuses, three-way property ownership, non-citizens taxed as NRAs, single-source Budget medical with optional flexible spending, continuing always-additional care, pension/annuity income, no CNY cash, direct historical rows plus the explicit outlook shift, and nonpositive-net-worth stopping. The manifest records lifetime and stopping policies.
+- `retire-model-v8`: everyone alive to the younger (or single) Max age, fixed accounts with one owner per retirement account and type-by-type proportional withdrawals, a brokerage share that applies only across different tax statuses, three-way property ownership, non-citizens taxed as NRAs on separate returns, a separate-or-joint filing choice for couples with a US citizen, China tax only on non-citizens (citizens keep the six-year exemption) with an income-share credit on joint returns, single-source Budget medical with optional flexible spending, continuing always-additional care, pension/annuity income, no CNY cash, direct historical rows plus the explicit outlook shift, and nonpositive-net-worth stopping. The manifest records lifetime and stopping policies.
 - `retire-results-v2`: 33 retained core ledger fields, five chart buffer fields and 17 Float64/5 Int32/3 Uint8 scalar fields (159 summary bytes/path). Former alive-flag, planned-spend, CNY-cash, estate/death/SS/state-tax/payment-credit slots are removed; `spend_mult` records the flexible-spending multiplier. `retire-ledger-report-v1` adds five replay/CSV fields.
 - N=20,000/T=52 retains exactly 23,980,000 bytes; the shipped N=5,000/T=70 sample retains 7,795,000 bytes. The explicit performance fixture uses T=52. The 512 MiB preflight budgets modeled allocations/reserve, not OS browser RSS.
 - The 55 original numeric answers stay frozen; the independent recalculation script is in git history. `npm test` applies 16 numeric cases, retires 39 obsolete cases and explicitly excludes the original deposit-rate and FX-stress subfields from `MARKET-TIMING`. Current units/browser tests cover replacement requirements without rewriting golden answers.
@@ -977,7 +980,7 @@ Defaults, N = 20,000, T = 40, fixed seed. Reproduce §4's provisional references
 - **Accounts/tax:** average basis/reinvestment/rebalance, user-set ownership with per-owner access and the older-layout migration, access/RMD/FX journals, pension income with NRA/China treatment, long-term loss/carryover cases, early penalties, same-year tax payment and China credit provenance.
 - **Property:** mortgage/depreciation/rental cash, feasible sales with no withholding, sale failure, last-resort order and hold/no-last-resort-sale. No inheritance or basis step-up event exists.
 - **Engine:** test-only full 50-row PV/FX controls, early zero/negative net-worth stops (including empty initial portfolios), accessible-asset shortfalls with positive property equity, same-year final taxes and a sub-dollar leftover paid the next year. Literal controls (final-year heirs 491,382.02 and citizen sale 240,000 − 7,582.5 = 232,417.5) use bundled reference rates with no overrides and no withholding.
-- **Workers/results:** seeded prefix/schedule/property-ID reproducibility, real transfers, Float64 Type 7 KPIs/comparison, stable ranking, whole-N funded cohorts, solver bisection, full-precision replay/38-column CSV with integer money display, cancellation/stale messages and whole-job factor failure.
+- **Workers/results:** seeded prefix/schedule/property-ID reproducibility, real transfers, Float64 Type 7 KPIs/comparison, stable ranking, whole-N funded cohorts, solver bisection, the attribution comparison and its cancel, full-precision replay/38-column CSV with integer money display, cancellation/stale messages and whole-job factor failure.
 - **Browser workflow:** sample upload/build/edit → real workers → results → pin/paired comparison → ledger/export → reload/re-upload; fresh loaded offline runs, local files/no config requests or storage, static directory mounts, server-managed market data and production exclusion of fixtures/oracle adapters.
 - **Resources:** explicit T=52 benchmark with three runs each at 2,000 and 20,000 paths (10 s/90 s gates), 1,199 retained bytes per path (23.98 MB at 20,000) and measured browser RSS, recorded in `test-results/e2e/`. Check tab/input responsiveness and cancellation; reject oversized N/T/baseline combinations without lowering N. Ordinary sample T=70 is separate.
 

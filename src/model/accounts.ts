@@ -17,6 +17,12 @@ export const INCOME_FIELDS =
 export function emptyIncome(): IncomeLedger {
   return Object.fromEntries(INCOME_FIELDS.map((k) => [k, 0])) as IncomeLedger;
 }
+// Both people's income on one joint return.
+export function combinedIncome(a: IncomeLedger, b: IncomeLedger): IncomeLedger {
+  return Object.fromEntries(
+    INCOME_FIELDS.map((k) => [k, a[k] + b[k]]),
+  ) as IncomeLedger;
+}
 export function initialAccount(
   config: AccountConfig,
   twoPeople: boolean,

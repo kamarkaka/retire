@@ -290,6 +290,43 @@ test('M02 M10: the liquid-asset share follows citizenship and properties have th
   expect(parsed.value.people!.B!.us_income_tax_status).toBe('resident');
 });
 
+test('M02 M10: two people with a US citizen choose separate or joint US returns', async ({
+  page,
+}, info) => {
+  await page.goto('/');
+  await uploadDraft(page, createExampleDraft());
+  await page.getByRole('button', { name: 'People', exact: true }).click();
+  const filing = page.getByLabel('people.filing_status', { exact: true });
+  await expect(filing).toHaveValue('mfs');
+  await expect(filing.locator('option[value="mfj"]')).toHaveText(
+    'Married filing jointly (MFJ)',
+  );
+  await filing.selectOption('mfj');
+  const joint = parseScenario(
+    (await saveDraftText(page, `${info.project.name}-filing.toml`)).text,
+  );
+  if (!joint.ok) throw new Error(JSON.stringify(joint.issues));
+  expect(joint.value.people!.filing_status).toBe('mfj');
+  // Two non-citizens cannot file jointly: the stored choice clears back to
+  // the separate-return default and the field hides, so Run stays available.
+  await page.getByRole('button', { name: 'People', exact: true }).click();
+  await page.getByLabel('people.A.us_citizen', { exact: true }).uncheck();
+  await expect(filing).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Run simulation', exact: false }),
+  ).toBeEnabled();
+  const cleared = parseScenario(
+    (await saveDraftText(page, `${info.project.name}-filing-nra.toml`)).text,
+  );
+  if (!cleared.ok) throw new Error(JSON.stringify(cleared.issues));
+  expect(cleared.value.people!.filing_status).toBe('mfs');
+  // One person has no married filing choice.
+  await page.getByRole('button', { name: 'People', exact: true }).click();
+  await page.getByLabel('people.A.us_citizen', { exact: true }).check();
+  await expect(filing).toBeVisible();
+  await page.getByRole('button', { name: 'Remove second person' }).click();
+  await expect(filing).toHaveCount(0);
+});
 test('M02 M05 M09 M10: fixed owned accounts, export/run/reload, and legacy holdings are rejected', async ({
   page,
 }, info) => {

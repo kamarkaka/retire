@@ -220,6 +220,10 @@ const zhUI1 = {
   'tutorial.personBirth': '成员{id}出生年份',
   'tutorial.citizenship': '成员{id}公民身份',
   'tutorial.citizen': '美国公民',
+  'tutorial.q1filing': '家庭如何申报美国个人所得税？',
+  'tutorial.filing': '美国报税身份',
+  'tutorial.filingNote':
+    '联合申报时，非公民配偶按美国税务居民纳税；分别申报时，非公民按非居民外国人（NRA）纳税。',
   'tutorial.q2': '家庭典型一年的支出是多少？',
   'tutorial.annualSpending': '年度支出',
   'tutorial.annualSpendingAria': '年度支出 {ccy}',
@@ -327,6 +331,20 @@ const zhUI2 = {
   'solver.queued': '等待中',
   'solver.error': '求解失败，请重试。',
   'solver.unachievable': '仅靠削减支出无法达到',
+  'attribution.title': '流动资产应归谁名下？',
+  'attribution.hint':
+    '上方结果使用您的设置：成员 A 持有非退休流动资产的 {share}；美国报税方式：{filing}。“比较比例”会用相同的市场路径，在两种报税方式下重算其他比例，差异只来自税务。',
+  'attribution.compare': '比较比例',
+  'attribution.cancel': '取消',
+  'attribution.running': '第 {done}/{total} 次运行…',
+  'attribution.error': '比较失败，请重试。',
+  'attribution.shareA': '成员 A 的比例',
+  'attribution.axis': '成员 A 持有的流动资产比例',
+  'attribution.chart': '按成员 A 流动资产比例与报税方式划分的成功率',
+  'attribution.you': '您',
+  'attribution.best':
+    '测试中最佳：成员 A 持有 {share}；{filing}：成功率 {rate}（您的：{mine}）。',
+  'attribution.bestYours': '您的设置已是测试中最佳：成功率 {rate}。',
   'chart.median': '中位数',
   'chart.p10': '10%',
   'chart.p90': '90%',
@@ -368,6 +386,7 @@ const zhUI2 = {
   'modal.person': '成员 {id}',
   'modal.resident': '美国税收居民',
   'modal.nonresident': '非居民外国人',
+  'modal.jointReturn': '夫妻联合申报 (MFJ)',
   'modal.agi': '调整后总收入',
   'modal.agiTitle': '调整后总收入（美元）',
   'modal.rentalOther': '租金、房产和被动（净额）',
@@ -464,10 +483,10 @@ const zhUI2 = {
     '汇率为人民币/美元。交易使用年初汇率及配置的点差。实际人民币回报 =（1 + 美元回报）× 年末汇率 / 年初汇率 /（1 + 中国通胀）。PPP 是连接相对通胀与汇率的假设。',
   'assumptions.taxTitle': '税务与支持的分类',
   'assumptions.taxBody':
-    '模型支持公民/居民与非公民/非居民。目前所有非美国公民（包括绿卡持有人）均按美国非居民外籍人士（NRA）征税；尚未实现居民外籍人士分支。税务保持简单：全长期净额结算加亏损结转，房产收益按长期资本利得税率，无州税，当年缴纳加当年 中国税收抵免。第 1231 条损失历史与回溯排序已移除。',
+    '模型支持公民/居民与非公民/非居民。目前所有非美国公民（包括绿卡持有人）均按美国非居民外籍人士（NRA）征税；尚未实现居民外籍人士分支。有美国公民的两人家庭可分别申报（MFS，默认）或联合申报（MFJ）；联合申报时非公民配偶按居民纳税。定居中国时，美国公民享受六年免税，不缴中国税；非公民缴纳中国税，并按当年美国税抵免，联合申报时抵免额为联合所得税乘以其在申报表总收入中、中国同样征税部分所占的比例。税务保持简单：全长期净额结算加亏损结转，房产收益按长期资本利得税率，无州税，当年缴纳。第 1231 条损失历史与回溯排序已移除。',
   'assumptions.pensionTitle': '养老金与年金收入',
   'assumptions.pensionBody':
-    '每人可从起始年龄起领取年度养老金或年金，可选随美国通胀上调。给付作为可支出美元资金到账，按美国普通所得征税（非居民按统一税率），中国永不征税。给付每年发放，直至规划终点。',
+    '每人可从起始年龄起领取年度养老金或年金，可选随美国通胀上调。给付作为可支出美元资金到账，按美国普通所得征税（分别申报的非公民按 NRA 统一税率），中国永不征税。给付每年发放，直至规划终点。',
   'assumptions.flexTitle': '弹性支出',
   'assumptions.flexBody':
     '开启后，非医疗预算随上年组合回报浮动：上涨年份随机上浮（不超过上限），下跌年份随机下调（不超过下限），好年不省、差年不多花。医疗支出、冲击、护理与一次性支出永不浮动。年度乘数显示在账簿中。',
@@ -514,6 +533,7 @@ const zhLabels: Record<string, string> = {
   currency: '货币',
   depreciation_taken: '已提折旧',
   domicile: '定居地',
+  filing_status: '报税身份',
   enabled: '启用',
   fx_adjust_speed: '汇率调整速度',
   fx_drift: '汇率漂移',
@@ -648,6 +668,8 @@ const zhEnums: Record<string, string> = {
   unresolved: '未确定',
   drift: '漂移模式',
   ppp: '购买力平价',
+  mfs: '夫妻分别申报 (MFS)',
+  mfj: '夫妻联合申报 (MFJ)',
 };
 
 const zhUnits: Record<string, string> = {
@@ -850,9 +872,16 @@ const zhFields: Record<string, FieldText> = {
   },
   'people.domicile': {
     description:
-      '家庭所得税定居地：美国或中国。一国覆盖一人或两人。中国定居使境外投资与养老金收入从第一年起纳入中国税务；美国定居按配置的六年重置假设决定中国税务起始。',
+      '家庭所得税定居地：美国或中国。一国覆盖一人或两人。定居中国时，非美国公民的投资收益、租金和房产收益从第一年起缴纳中国税，并抵免美国税；美国公民假定一直享受六年免税，不缴中国税。定居美国时不缴中国税。',
     omission: REQUIRED,
-    constraints: '全家同一国；决定每位成员的中国税务归属。',
+    constraints: '全家同一国；定居中国时，中国对每位非美国公民征税。',
+  },
+  'people.filing_status': {
+    description:
+      '两人家庭申报美国个人所得税的方式。分别申报（MFS）：公民按夫妻分别申报，非公民按非居民外国人（NRA）申报。联合申报（MFJ）：两人收入合并为一份夫妻联合申报表，非公民配偶因此按美国税务居民纳税（依据 IRC §6013(g) 的选择；现实中该选择在撤销前持续有效，撤销后不能再次选择）。联合申报时，非公民的中国税抵免额为联合所得税乘以其在申报表总收入中、中国同样征税部分所占的比例。',
+    omission: '可选；两人家庭省略时为分别申报（MFS）；一人家庭不适用',
+    constraints:
+      '联合申报（MFJ）需要两人且至少一人是美国公民；两位非公民不能联合申报。',
   },
   'people.A.birth_year': {
     description:

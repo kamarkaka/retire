@@ -6,7 +6,7 @@ export type AssetClass = 'us_stocks' | 'us_bonds' | 'usd_cash';
 export type USSeries = AssetClass | 'us_cpi' | 'us_home';
 export type TaxStatus = 'resident' | 'nonresident' | 'unresolved';
 
-export type FilingStatus = 'single' | 'mfs';
+export type FilingStatus = 'single' | 'mfs' | 'mfj';
 export type Country = 'US' | 'CN';
 export type DeepPartial<T> = T extends readonly (infer U)[]
   ? DeepPartial<U>[]
@@ -56,6 +56,10 @@ export interface PersonConfig {
 }
 export interface HouseholdPeople {
   domicile: 'US' | 'China'; // One domicile country for the whole household.
+  // Two people with a US citizen choose separate (MFS) or joint (MFJ) US
+  // returns; a joint return taxes an NRA spouse as a resident. Absent for one
+  // person.
+  filing_status?: 'mfs' | 'mfj';
   A: PersonConfig;
   B?: PersonConfig; // Absent = one-person household.
 }
