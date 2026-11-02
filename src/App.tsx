@@ -101,8 +101,8 @@ export default function App() {
     }
   }, [valid, references]);
   const summary = useMemo(
-    () => (valid ? scenarioSummary(valid.scenario, references) : undefined),
-    [valid, references],
+    () => (valid ? scenarioSummary(valid.scenario) : undefined),
+    [valid],
   );
   const preview = useMemo(() => {
     try {
@@ -684,7 +684,7 @@ export default function App() {
                 references={references}
                 hash={draftHash}
                 projection={projection.preview}
-                summary={summary}
+                config={normalized?.ok ? normalized.value : undefined}
                 run={completed}
               />
             )}

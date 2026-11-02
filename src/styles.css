@@ -901,6 +901,18 @@ pre {
 .assumptions pre {
   max-height: 300px;
 }
+.assumptions table {
+  width: auto;
+}
+.assumptions th + th {
+  text-align: right;
+}
+.assumptions caption {
+  text-align: left;
+  white-space: normal;
+  color: var(--muted);
+  padding-bottom: var(--space-sm);
+}
 .ledger-panel .section-title {
   flex-wrap: wrap;
 }

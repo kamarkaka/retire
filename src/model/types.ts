@@ -103,7 +103,7 @@ export function fixedAccountSlots(
 }
 export type AccountConfig = BrokerageAccountConfig | RetirementAccountConfig;
 export interface PropertyConfig {
-  id: string; // US real property only; all owners use citizen treatment (no FIRPTA).
+  id: string; // US real property only; no FIRPTA withholding.
   label?: string; // Editor-only reminder, such as the address; never affects the simulation.
   share_A: number; // 1 = Person A, 0 = Person B, 0.5 = shared evenly.
   value: number;

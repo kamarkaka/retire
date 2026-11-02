@@ -25,6 +25,13 @@ test('M10: language switcher toggles English and Chinese in real time', async ({
   await expect(
     page.getByRole('button', { name: '配置', exact: true }).first(),
   ).toBeVisible();
+  await page.getByRole('button', { name: '假设说明', exact: true }).click();
+  await expect(
+    page.getByRole('heading', { name: '美国联邦所得税', exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('table', { name: /^2026 年普通所得税级/ }),
+  ).toBeVisible();
   await switcher.getByRole('button', { name: 'English', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(

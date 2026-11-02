@@ -104,7 +104,7 @@ export default function AdvancedGuide({
   const validation = last ? validateScenario(draft, bundledReferences) : null;
   const summary =
     validation && validation.ok
-      ? scenarioSummary(validation.value.scenario, bundledReferences)
+      ? scenarioSummary(validation.value.scenario)
       : null;
 
   return (

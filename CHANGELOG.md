@@ -8,6 +8,24 @@ adds an entry here, newest first.
 
 (nothing yet)
 
+## 0.9.1 — 2026-11-02
+
+Assumptions tab content and help-text corrections (`linux/amd64`). No
+simulation, configuration, or tax behavior changes; saved configs are
+unaffected.
+
+- The Assumptions tab now lists every assumption the simulation makes, by
+  topic and in both languages, starting with the simplifications that
+  matter most. Values come from the current configuration and follow
+  edits immediately, including its sampled history window, each person’s
+  pension, each property and whether optional features are on. Tax brackets
+  and figures come from the bundled tables, and the tax rules are marked as
+  not yet checked against official sources.
+- Corrected three field help texts that contradicted the model: property
+  owners are taxed under their own US status, recaptured depreciation has
+  no separate 25% rate, and after-tax withdrawals are tax free in the US
+  and China.
+
 ## 0.9.0 — 2026-11-01
 
 A US filing choice for couples, China's six-year exemption for US citizens,

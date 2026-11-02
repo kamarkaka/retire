@@ -1037,7 +1037,7 @@
       "H-HOLDINGS",
       "H-RETIREMENT"
     ],
-    "description": "The fixed account type, matching its identifier. Brokerage is a USD account with taxes on investment income and realized gains. Pre-tax is a pre-tax retirement account with withdrawal taxes and access rules. After-tax withdrawals are US tax free, but the chosen China pension treatment still applies. Retirement accounts open at their owner’s access age."
+    "description": "The fixed account type, matching its identifier. Brokerage is a USD account with taxes on investment income and realized gains. Pre-tax is a pre-tax retirement account with withdrawal taxes and access rules. After-tax withdrawals are tax free in the US and China. Retirement accounts open at their owner’s access age."
   },
   {
     "path": "accounts[].owner",
@@ -1226,11 +1226,11 @@
     "omission": "required; blank stays omitted and blocks Run",
     "default": null,
     "default_kind": "none",
-    "constraints": "Unique persisted nonempty ID; US real property only, citizen treatment for all owners.",
+    "constraints": "Unique persisted nonempty ID; US real property only.",
     "gates": [
       "H-PROPERTY"
     ],
-    "description": "A unique, persistent identifier for this US property. All owners use citizen tax treatment; there is no foreign-owner withholding."
+    "description": "A unique, persistent identifier for this US property. Each owner’s share is taxed under that owner’s own US status; there is no foreign-owner (FIRPTA) withholding."
   },
   {
     "path": "properties[].share_A",
@@ -1320,7 +1320,7 @@
     "gates": [
       "H-PROPERTY"
     ],
-    "description": "Total USD depreciation already claimed before the simulation starts. It reduces the adjusted US tax basis and remaining building depreciation. On sale it can put part of a gain into the special depreciation-related tax category."
+    "description": "Total USD depreciation already claimed before the simulation starts. It reduces the adjusted US tax basis and remaining building depreciation, so it raises the gain on a sale; that gain is taxed at capital-gains rates, with no separate 25% rate."
   },
   {
     "path": "properties[].mortgage_balance",

@@ -477,40 +477,177 @@ const enUI = {
     'Pin a completed run, edit the configuration, then run again. A baseline stays tied to its original assumptions.',
 
   'assumptions.title': 'Know what the numbers assume',
-  'assumptions.marketTitle': 'Market reference',
-  'assumptions.marketP1':
-    '{label}. US stocks, 10-year Treasury bonds, Treasury bills, US inflation and home prices use {count} joint calendar-year observations. Simulation paths resample these years in blocks; they are not chronological forecasts.',
-  'assumptions.marketP2':
-    'All configurations use the selected historical rows directly, including their annual losses. The model does not impose a 3% planning return. Arithmetic annual means at positive volatility are not compound returns. Stock and bond income yields split total return into income and price change; they do not add extra return.',
-  'assumptions.marketP3':
-    'The bond series represents 10-year US Treasuries, not a broad bond fund. Home returns measure price changes only; rent is modeled separately. China CPI, FX and medical growth remain configured assumptions.',
+  'assumptions.intro':
+    'Every assumption behind the results is listed here with the current configuration’s values; change them in Configuration. Tax rules, including the {year} US figures, the treaty rates and China’s rules, have not yet been checked against official sources, so treat them as estimates.',
+  'assumptions.keyTitle': 'The simplifications that matter most',
+  'assumptions.keyNote':
+    'Figures in this list come from the current configuration.',
+  'assumptions.keyItems':
+    'Everyone lives through the year the youngest person reaches the maximum age ({maxAge}), and Social Security is never paid, so results lean conservative.\n' +
+    'Markets replay {sampleStart}–{sampleEnd} US history with no investment fees; stocks returned {stocksGeo} a year compounded over that period. The outlook shift adds {shift} a year to stock and bond returns.\n' +
+    'Medical costs grow fast: the base rises {ageGrowth} a year for aging on top of medical inflation, about {medReal} a year above inflation, or {med30}× in real terms after 30 years. The chance of a medical shock ({shockState}) doubles every {doubling} years of age and reaches 100% a year by age {shockAll}.\n' +
+    '{fxKey}\n' +
+    'The brokerage account starts with no unrealized gains: its cost basis equals its starting balance, so tax on gains in existing holdings is understated.\n' +
+    'There is no state income tax, including on US rent and property sales.\n' +
+    'A non-citizen’s pension and pre-tax withdrawals are taxed by neither country: the US treaty rate is {nraPension} and China exempts them.\n' +
+    'Withdrawals always come from brokerage, then after-tax (Roth), then pre-tax accounts, not in a tax-optimized order.\n' +
+    'Person A’s share of the brokerage account never changes, so part of Person B’s surplus deposits becomes Person A’s.\n' +
+    '{year} tax figures apply unchanged in the first simulated year and rise with US inflation after that.',
+  'assumptions.keyFxPpp':
+    'Purchasing-power parity ties the exchange rate to inflation, so the dollar cost of a yuan budget follows US inflation, adjusted by the real trend, rather than China inflation. With China inflation at {cpiMean}, historical US inflation of {usCpi} and a real trend of {trend}, the reference rate moves from {fair} to about {fx30} CNY per USD over 30 years.',
+  'assumptions.keyFxDrift':
+    'The exchange rate drifts {drift} a year on a log scale, so the typical rate moves from {spot} to about {fx30} CNY per USD over 30 years.',
+  'assumptions.stateOn': 'on in this configuration',
+  'assumptions.stateOff': 'off in this configuration',
+  'assumptions.sep': '; ',
+  'assumptions.scopeTitle': 'What the model covers',
+  'assumptions.scopeItems':
+    'Everyone stays alive through the younger person’s maximum age (in a one-person household, that person’s); there is no mortality, survivor or inheritance model.\n' +
+    'Social Security is excluded from the entire simulation: no benefits are paid and there are no Social Security inputs.\n' +
+    'There are no wages, new contributions or Roth conversions. Estate and gift tax, the alternative minimum tax, the qualified business income deduction and Medicare premiums are out of scope.\n' +
+    'Every non-US citizen, including a green-card holder, is taxed as a US nonresident alien (NRA), even with US domicile; the resident-alien rules are not implemented.\n' +
+    'Ages are calendar-year ages (year minus birth year). “Today’s money” means first-year prices: every price index starts at 1 in the first simulated year.',
+  'assumptions.marketTitle': 'Markets and inflation',
+  'assumptions.marketItems':
+    '{label}. US stocks (S&P 500 with dividends), 10-year Treasury bonds, 3-month Treasury bills, US inflation and US home prices come as joint calendar-year rows; this configuration samples {sampleStart}–{sampleEnd} ({rows} rows).\n' +
+    'Each path resamples these years in blocks averaging {block} years, wrapping from the last year back to the first. A row keeps all five series together; paths are not chronological forecasts.\n' +
+    'All configurations use the selected historical rows directly, including their annual losses. The model does not impose a 3% planning return. The outlook shift ({shift}) is added to stock and bond returns only.\n' +
+    'Arithmetic annual means at positive volatility are not compound returns; the table shows both.\n' +
+    'There are no fund, expense-ratio or advisory fees.\n' +
+    'China inflation is simulated around a long-run mean of {cpiMean}, carrying {phi} of last year’s gap from the mean, with a yearly standard deviation of {cpiSigma}, starting from {cpiStart}. It is independent of the US data.\n' +
+    'Medical prices rise with consumer inflation plus {medExcess}.\n' +
+    'The bond series represents 10-year US Treasuries, not a broad bond fund. Home returns measure price changes only; rent is modeled separately.',
+  'assumptions.historyCaption':
+    'Historical yearly averages, {sampleStart}–{sampleEnd}',
+  'assumptions.series': 'Series',
+  'assumptions.arithmetic': 'Arithmetic mean',
+  'assumptions.geometric': 'Compound (geometric)',
+  'assumptions.us_stocks': 'US stocks',
+  'assumptions.us_bonds': '10-year Treasuries',
+  'assumptions.usd_cash': 'Treasury bills',
+  'assumptions.us_cpi': 'US inflation',
+  'assumptions.us_home': 'US home prices',
   'assumptions.sourcesTitle': 'Historical data sources and calibration',
   'assumptions.fetched':
     'Fetched {date}. US inflation uses December-to-December FRED CPI. China annual-average inflation and year-end USD/CNY provide calibration references; configured parameters control future paths.',
   'assumptions.rawSha': '· raw SHA-256:',
-  'assumptions.stopTitle': 'When a path ends',
-  'assumptions.stopBody':
-    'A path stops after the younger person’s Max age year — or the person’s Max age year in a one-person household — or after the first year with nonpositive net worth. Net worth includes investments and property equity after mortgages; taxes are paid each year and any leftover unpaid tax is deducted once at that stopping point. Nonpositive starting net worth stops before any annual cash flows. Ledgers contain only simulated years; stopped paths contribute zero to subsequent wealth percentiles.',
-  'assumptions.healthTitle': 'Health and the budget',
-  'assumptions.healthBody':
-    'The annual budget provides ordinary spending after Medical expenses is deducted once. Medical expenses is the single base medical amount for both people; the Medical group adds configured shocks and late-life care. Care is always additional and continues from its start age through the horizon; shocks are always additional as well. Every budget uses initial treatment.',
-  'assumptions.medicalFactor':
-    'With constant mean CPI, the annual medical price × age factor is {factor}, or {real} in real {ccy}.',
-  'assumptions.ssTitle': 'Social Security',
-  'assumptions.ssBody':
-    'Social Security is excluded from the entire simulation: no benefits are ever paid and there are no Social Security inputs, so results never include Social Security income.',
   'assumptions.fxTitle': 'FX and purchasing power',
-  'assumptions.fxBody':
-    'FX is CNY per USD. Transactions use beginning-year FX with the configured spread. Real CNY return equals (1 + USD return) × ending FX / beginning FX / (1 + China inflation). PPP is an assumption linking relative inflation to FX.',
-  'assumptions.taxTitle': 'Tax and supported classifications',
-  'assumptions.taxBody':
-    'The model supports citizen/resident and noncitizen/nonresident. For now every non-US citizen, including a green-card holder, is taxed as a US nonresident alien (NRA); the resident-alien branch is not implemented. Two people with a US citizen file separately (MFS, the default) or jointly (MFJ); a joint return taxes a non-citizen spouse as a resident. Living in China, a US citizen keeps the six-year exemption and owes China nothing; a non-citizen pays China tax less a same-year credit for US tax, which on a joint return is the joint income tax times their share of its gross income that China also taxes. Tax stays simple: all-long-term netting with loss carryforward, property gains at LTCG rates, no state tax, and same-year payment. Section 1231 loss history and lookback ordering are removed.',
+  'assumptions.fxItems':
+    'FX is CNY per USD, starting at {spot}, in {fxMode} mode. Conversions use the start-of-year rate less a {spread} spread; year-end values use the year-end rate.\n' +
+    'In PPP mode, a reference rate starting at {fair} moves each year with the China–US inflation gap plus a real trend of {trend}, and the market rate closes {adjust} of its gap to the reference each year.\n' +
+    'Drift mode instead moves the rate by {drift} a year.\n' +
+    'Both modes add random moves of about {fxSigma} a year, independent of markets.\n' +
+    'Real CNY return equals (1 + USD return) × ending FX / beginning FX / (1 + China inflation).\n' +
+    'Converting more than {quota} per person in a year is flagged; the limit is not enforced.',
+  'assumptions.healthTitle': 'Spending, medical costs and care',
+  'assumptions.healthItems':
+    'The budget is in the domicile’s currency (CNY for China, USD for the US) and stays constant in real terms, rising with that country’s inflation. It does not fall with age.\n' +
+    'Medical expenses are one base amount for both people, deducted once from the annual budget. They grow {ageGrowth} a year for aging on top of medical inflation.\n' +
+    'Medical shocks ({shockState}) are additional. Each person’s yearly chance is {shockProb} at age 60 and doubles every {doubling} years of age, up to 100%. Every shock costs the same {shockSize} in today’s money, adjusted for medical inflation.\n' +
+    'Late-life care ({careState}) is an additional household cost of {careMonthly} a month in today’s money. It starts when the older person reaches age {careAge}, continues to the end of the plan and rises with medical inflation plus {careGrowth} a year.\n' +
+    'One-time costs are additional and rise with the inflation of their currency until paid.\n' +
+    'Flexible spending ({flexState}) changes only the non-medical budget: after a positive portfolio return it rises by a random amount up to {raise}; after a zero or negative return it falls by up to {cut}. Medical costs, shocks, care and one-time costs never flex, and the yearly multiplier is shown in the ledger.',
   'assumptions.pensionTitle': 'Pension and annuity income',
-  'assumptions.pensionBody':
-    'Each person can receive a yearly pension or annuity from a start age, optionally rising with US inflation. It arrives as spendable USD cash, is taxed as ordinary US income (a flat NRA rate for a non-citizen filing separately), and is never taxed by China. Payments run every year through the planning horizon.',
-  'assumptions.flexTitle': 'Flexible spending',
-  'assumptions.flexBody':
-    'When enabled, the non-medical budget flexes with the prior year’s portfolio return: up years draw a random raise up to the raise limit, down years a random cut up to the cut limit, so good years never under-spend and bad years never over-spend. Medical spending, shocks, care and one-time costs never flex. The yearly multiplier is shown in the ledger.',
+  'assumptions.pensionItems':
+    'Each person’s pension or annuity starts in the year they reach its start age and pays every year to the end of the plan.\n' +
+    'With a cost-of-living adjustment it rises with US inflation from the first simulated year; without one, the entered amount is paid in fixed dollars, even if payments start years later.\n' +
+    'It arrives as spendable USD, is taxed as ordinary US income ({nraPension} for a non-citizen filing separately) and is never taxed by China.\n' +
+    '{pensions}',
+  'assumptions.pensionConfig': 'This configuration: {list}.',
+  'assumptions.pensionOf': '{person}: {amount} a year from age {age}, {cola}',
+  'assumptions.pensionNone': '{person}: no pension',
+  'assumptions.colaOn': 'rising with US inflation',
+  'assumptions.colaOff': 'fixed in dollars',
+  'assumptions.accountsTitle': 'Accounts and withdrawals',
+  'assumptions.accountsItems':
+    'A household has one brokerage (non-retirement) account plus an after-tax and a pre-tax retirement account for each person.\n' +
+    'The brokerage cost basis equals the starting balance, so unrealized gains already in the account are not modeled. Person A’s brokerage share ({shareA}) is fixed for the whole plan; income, gains, deposits and withdrawals all follow it.\n' +
+    'Each year’s needs are paid first from rent, RMD and pension cash, then from brokerage, then after-tax, then pre-tax accounts. Within a type, both people’s accounts are drawn in proportion to their balances, and each sale is spread across assets in proportion to their values. Surplus cash goes into the brokerage account at its target mix.\n' +
+    'Every account is rebalanced to its target mix each year; gains from rebalancing the brokerage account are taxed.\n' +
+    'In the brokerage account, stocks pay {stockYield} of their value as qualified dividends and bonds pay {bondYield} as interest each year, in every sampled year. Both are reinvested and split the total return; they do not add to it. Cash returns are all taxable interest.\n' +
+    'Bonds are treated as held to maturity, so bond price changes are never taxed.',
+  'assumptions.accessTitle': 'Retirement access and required withdrawals',
+  'assumptions.accessItems':
+    'Retirement accounts open at age 60, not 59½. A pre-tax account opens at 55 under a declared Rule of 55, or earlier if you allow early withdrawals; withdrawals before 60 then pay a {penalty} penalty unless the Rule of 55 applies.\n' +
+    'The after-tax account is treated as a Roth: withdrawals are tax-free in the US and China, but contributions cannot be taken out early and there is no five-year rule.\n' +
+    'Pre-tax withdrawals are ordinary income.\n' +
+    'Required minimum distributions (RMDs) start at age {rmdBefore} for people born before 1960 and {rmdFrom} for those born in 1960 or later. Each RMD is the previous year-end balance divided by the Uniform Lifetime factor ({d72} at 72 down to {d120} at 120 and over), taken at the start of the year. The joint table for a spouse more than 10 years younger is not used.',
+  'assumptions.rmdTable': 'Uniform Lifetime factors by age',
+  'assumptions.propertyTitle': 'Property',
+  'assumptions.propertyItems':
+    'Properties are in the US and are held or sold in a chosen year. Rent assumes full occupancy and rises with US inflation plus the property’s real rent growth.\n' +
+    'Maintenance, insurance and HOA fees rise with US inflation. Property tax rises with the home’s value, with no assessment cap. There are no repair or replacement costs beyond maintenance.\n' +
+    'Home values follow the national US home-price series, with no local risk.\n' +
+    'A mortgage has a level annual payment; any balance left is repaid from the sale price.\n' +
+    'Depreciation is straight-line over {depYears} years on the building share of the basis (the basis less its land share), with a full first year.\n' +
+    'A sale uses the start-of-year value, costs the property’s selling cost and is retried in later years if it cannot close; it fails if the cash needed at closing exceeds what is available.\n' +
+    'A last-resort sale ({saleState}) sells properties in list order once accounts cannot cover a need.\n' +
+    '{properties}',
+  'assumptions.propertyConfig': 'This configuration: {list}.',
+  'assumptions.propertyOf':
+    '{name}: {strategy}, land share {land}, selling cost {cost}, rent growing {growth} a year above inflation',
+  'assumptions.propertyNone': 'This configuration has no properties.',
+  'assumptions.held': 'held',
+  'assumptions.soldIn': 'sold in {year}',
+  'assumptions.usTaxTitle': 'US federal income tax',
+  'assumptions.usTaxItems':
+    'Brackets, standard deductions and capital-gains thresholds use the {year} figures below and rise with each path’s US inflation from the first simulated year. The net investment income tax thresholds, the capital-loss limit and the rental-loss allowance are not indexed.\n' +
+    'Only the standard deduction applies: there is no extra deduction at 65 and no 2025–2028 senior deduction.\n' +
+    'All securities gains are long-term and all dividends are qualified. Gains and losses net each year; net losses offset ordinary income up to the limit below and carry forward without limit.\n' +
+    'The {niitRate} net investment income tax applies to investment income above the thresholds below. It does not apply to nonresident aliens.\n' +
+    'Rental losses up to {passive} a year are allowed, phased out between {phaseLo} and {phaseHi} of income, and none under MFS. Suspended losses are released when the property is sold.\n' +
+    'Depreciation recaptured on a sale is taxed at capital-gains rates (there is no 25% rate). A net property loss is ordinary.\n' +
+    'There is no state income tax, FIRPTA withholding, foreign tax credit or itemized deduction.\n' +
+    'Taxes are paid in the year they arise and recalculated until they change by less than $1 (at most 10 passes), because paying tax can require more taxable withdrawals. Any unpaid tax left when a path stops is deducted once from its final net worth.',
+  'assumptions.bracketsCaption':
+    'Ordinary income brackets, {year}: taxable income where each rate starts (USD)',
+  'assumptions.figuresCaption': 'Other {year} figures (USD)',
+  'assumptions.rate': 'Rate',
+  'assumptions.item': 'Item',
+  'assumptions.single': 'Single',
+  'assumptions.mfs': 'MFS',
+  'assumptions.mfj': 'MFJ',
+  'assumptions.std_deduction': 'Standard deduction',
+  'assumptions.ltcg_0_top': '{ltcg0} capital-gains rate up to',
+  'assumptions.ltcg_15_top':
+    '{ltcg15} capital-gains rate up to ({ltcg20} above)',
+  'assumptions.cap_loss_limit': 'Net capital loss against ordinary income',
+  'assumptions.niit_threshold': 'Net investment income tax threshold',
+  'assumptions.nraTitle': 'Non-citizens filing separately (NRA)',
+  'assumptions.nraItems':
+    'Dividends are taxed at {nraDiv} (US–China treaty) and brokerage gains at {nraGains}; interest is not taxed, however it is held.\n' +
+    'Their own pension and pre-tax withdrawals are taxed at {nraPension} under the treaty; Roth withdrawals are tax-free.\n' +
+    'Rent is taxed on net income every year at the MFS rates with no standard deduction; property gains use the regular and capital-gains rates.\n' +
+    'The early-withdrawal penalty applies. There is no FIRPTA withholding when a property is sold.',
+  'assumptions.filingTitle': 'Filing status',
+  'assumptions.filingItems':
+    'One person files as Single. A couple with at least one US citizen files separately (MFS) or jointly (MFJ); two non-citizens file separately.\n' +
+    'A joint return taxes a non-citizen spouse as a US resident for the whole plan, on combined income, with pooled loss carryforwards and suspended rental losses. The net investment income tax applies to combined investment income above the MFJ threshold.\n' +
+    'The ledger splits a joint return’s tax by each person’s share of gross income; each person keeps their own early-withdrawal penalty.\n' +
+    'For a citizen and a non-citizen, the attribution card on the Results tab reruns the plan across Person A’s brokerage shares under both filing options, on the same market paths.\n' +
+    '{household}',
+  'assumptions.householdConfig':
+    'This configuration: {people}; US filing status: {filing}.',
+  'assumptions.citizen': '{person} is a US citizen',
+  'assumptions.noncitizen': '{person} is not a US citizen',
+  'assumptions.chinaTitle': 'China income tax',
+  'assumptions.chinaItems':
+    'China tax applies only with China domicile (this configuration: {domicile}), and only to non-citizens. A US citizen always keeps China’s six-year exemption and owes China nothing.\n' +
+    'From the first year, a non-citizen pays a flat {cnRate} on dividends, interest, securities gains and property gains, and on {rentShare} of gross rent. Securities gains net within each year; losses do not carry forward.\n' +
+    'Retirement withdrawals and pensions are not taxed by China.\n' +
+    'China’s property gain is the US tax gain, after US depreciation, converted at the sale-year exchange rate.\n' +
+    'China tax is reduced by the same year’s US income tax on income China also taxes, up to the China tax, excluding US tax on pensions, the net investment income tax and penalties. Unused credit does not carry forward. On a joint return, the credit is the joint income tax times the non-citizen’s China-taxed income divided by the couple’s gross income.',
+  'assumptions.timingTitle': 'Order of each year',
+  'assumptions.timingItems':
+    'Each simulated year runs in this order: scheduled property sales; rent, RMD and pension cash; spending, paid from accounts before the year’s returns; investment returns; rebalancing; taxes; year-end values.\n' +
+    'Random draws come from the seed ({seed}), so the same seed, configuration and data reproduce the same paths.',
+  'assumptions.stopTitle': 'When a path ends and how results are measured',
+  'assumptions.stopItems':
+    'A path stops after the younger person’s maximum-age year (in a one-person household, that person’s), or after the first year that ends with zero or negative net worth. Net worth includes investments and property equity after mortgages. Zero or negative starting net worth stops before any yearly cash flow.\n' +
+    'A path succeeds when every year’s spending and tax is paid and net worth stays positive; spending the last dollar in the final year still counts as success.\n' +
+    'After a year with unpaid spending, a path counts as failed but keeps running while net worth is positive, for example while property is held. Unpaid spending is dropped, not borrowed.\n' +
+    'Ledgers contain only simulated years, and stopped paths count as zero in later wealth percentiles. Percentiles interpolate linearly; real values are deflated by China inflation (CNY) or US inflation (USD). Depletion ages are Person A’s ages.\n' +
+    'The what-would-it-take solvers rerun the plan on the same market paths to find the extra assets or the budget that reaches {targets} success.',
   'assumptions.registry': 'Source registry · {open} open',
   'assumptions.snapshot': 'Current scientific snapshot',
   'assumptions.configHash': 'Current configuration hash:',

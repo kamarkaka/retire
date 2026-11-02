@@ -128,6 +128,43 @@ test('M03 M04 M10: production worker and ledger use observed NYU/FRED returns', 
     manifest,
   });
 });
+test('M10: the Assumptions tab shows the current configuration', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Load sample config' }).click();
+  await page.getByRole('button', { name: 'Assumptions', exact: true }).click();
+  // Tax figures come from the bundled tables; everything else follows the
+  // sample configuration and the history window it samples.
+  await expect(
+    page
+      .getByRole('table', { name: /^Ordinary income brackets, 2026/ })
+      .locator('tbody tr')
+      .last()
+      .locator('td'),
+  ).toHaveText(['37%', '640,600', '384,350', '768,700']);
+  for (const text of [
+    'the maximum age (110)',
+    'stocks returned 10.0% a year compounded over that period',
+    'The chance of a medical shock (on in this configuration) doubles every 8 years of age and reaches 100% a year by age 106.',
+    'the reference rate moves from 6.692 to about 4.53 CNY per USD over 30 years',
+    'Late-life care (on in this configuration) is an additional household cost of CN¥8,000 a month',
+    'This configuration: rental_1: held, land share 20%, selling cost 6%, rent growing 0% a year above inflation.',
+    'This configuration: Person A is a US citizen; Person B is not a US citizen; US filing status: Married filing separately (MFS).',
+  ])
+    await expect(page.getByText(text, { exact: false })).toBeVisible();
+  // An edit shows up at once, before any run.
+  await page
+    .getByRole('button', { name: 'Configuration', exact: true })
+    .click();
+  await page.getByRole('button', { name: 'Simulation', exact: true }).click();
+  await page.getByLabel('simulation.max_age', { exact: true }).fill('100');
+  await page.getByRole('button', { name: 'Assumptions', exact: true }).click();
+  await expect(
+    page.getByText('the maximum age (100)', { exact: false }),
+  ).toBeVisible();
+});
+
 test('M02 M08 M10: all configs share calculations and legacy kinds are rejected', async ({
   page,
 }, info) => {
