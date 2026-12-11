@@ -8,6 +8,20 @@ adds an entry here, newest first.
 
 (nothing yet)
 
+## 0.9.2 — 2026-12-11
+
+Scheduled market-data refresh and Docker image only (`linux/amd64`). No
+simulation, configuration, or tax behavior changes; saved configs are
+unaffected.
+
+- The server refresh timer no longer overflows Node's 32-bit `setTimeout`
+  limit at the 720-hour (30-day) default, which had collapsed the delay to
+  1 ms and rerun the refresh dozens of times per second. Long delays now
+  chain through capped timeouts, so the job runs once per interval.
+- The runtime image installs `ca-certificates`, so the scheduled refresh
+  can fetch the HTTPS market sources instead of failing every run with
+  curl error 77.
+
 ## 0.9.1 — 2026-11-02
 
 Assumptions tab content and help-text corrections (`linux/amd64`). No
