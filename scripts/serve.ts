@@ -6,6 +6,7 @@ import {
   fileMarketDataLoader,
 } from './market-data-gateway';
 import { refreshMarketData } from './market-data-refresh';
+import { scheduleAfter } from './refresh-scheduler';
 import { staticHandler } from './static-files';
 
 const port = Number(process.env.PORT ?? 8080);
@@ -52,7 +53,7 @@ async function tick() {
     );
   }
   if (refreshHours > 0)
-    setTimeout(() => void tick(), refreshHours * 3600_000).unref();
+    scheduleAfter(refreshHours * 3600_000, () => void tick());
 }
 if (refreshHours > 0) void tick();
 else console.log(JSON.stringify({ job: 'market-refresh', status: 'disabled' }));
